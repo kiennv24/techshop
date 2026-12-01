@@ -4,6 +4,7 @@ import backend.dto.request.UpdateProfileRequest; // Đảm bảo đã import đ�
 import backend.dto.response.ApiResponse;
 import backend.dto.response.UserResponse;
 import backend.services.UserService;
+import backend.until.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -16,8 +17,12 @@ public class UserController {
     @Autowired
     private UserService userService;
 
+    @Autowired
+    private SecurityUtils securityUtils;
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<UserResponse>> getUserProfile(@PathVariable("id") Long userId) {
+        securityUtils.verifyUserAccess(userId);
         UserResponse userResponse = userService.getUserById(userId);
         
         ApiResponse<UserResponse> response = new ApiResponse<>();
@@ -31,7 +36,7 @@ public class UserController {
     public ResponseEntity<ApiResponse<Void>> updateUserProfile(
             @PathVariable("id") Long userId,
             @RequestBody UpdateProfileRequest updateRequest) {
-        
+        securityUtils.verifyUserAccess(userId);
         // Gọi xuống tầng Service để xử lý cập nhật cơ sở dữ liệu
         userService.updateUserProfile(userId, updateRequest);
         

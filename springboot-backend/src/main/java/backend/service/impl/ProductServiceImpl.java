@@ -18,8 +18,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Map;
 
 @Service
 public class ProductServiceImpl implements ProductService {
@@ -39,24 +41,27 @@ public class ProductServiceImpl implements ProductService {
     @Override
     public Page<ProductResponse> getAllProducts(Pageable pageable) {
         Page<Product> products = productRepository.findAll(pageable);
-        return products.map(this::convertToResponse);
+        return mapProductPage(products);
     }
 
     @Override
     public ProductResponse getProductById(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
-        return convertToResponse(product);
+        return mapProductList(Collections.singletonList(product)).get(0);
     }
 
-    // =========================================================================
-    // 🟢 ĐÃ SỬA CHUẨN PHÂN TRANG: Khớp 100% với hàm dòng số 3 trong Repository
-    // =========================================================================
     @Override
     public Page<ProductResponse> searchProducts(String name, Pageable pageable) {
-        // Gọi hàm dòng 3 xử lý tìm kiếm không phân biệt hoa thường và phân trang tự động từ DB
         Page<Product> products = productRepository.findByNameContainingIgnoreCase(name, pageable);
-        return products.map(this::convertToResponse);
+        return mapProductPage(products);
+    }
+
+    @Override
+    public Page<ProductResponse> filterProducts(Long categoryId, String keyword, boolean discountedOnly, Pageable pageable) {
+        String normalizedKeyword = (keyword != null && !keyword.trim().isEmpty()) ? keyword.trim() : null;
+        Page<Product> products = productRepository.searchAndFilterProducts(categoryId, normalizedKeyword, discountedOnly, pageable);
+        return mapProductPage(products);
     }
 
     @Override
@@ -78,7 +83,7 @@ public class ProductServiceImpl implements ProductService {
         product.setUpdatedAt(LocalDateTime.now());
 
         product = productRepository.save(product);
-        return convertToResponse(product);
+        return convertToResponse(product, 0, 5.0f, 0L);
     }
 
     @Override
@@ -101,7 +106,7 @@ public class ProductServiceImpl implements ProductService {
         product.setUpdatedAt(LocalDateTime.now());
 
         product = productRepository.save(product);
-        return convertToResponse(product);
+        return mapProductList(Collections.singletonList(product)).get(0);
     }
 
     @Override
@@ -114,69 +119,108 @@ public class ProductServiceImpl implements ProductService {
     @Override
     public Page<ProductResponse> getProductsByCategoryId(Long categoryId, Pageable pageable) {
         Page<Product> products = productRepository.findByCategoryId(categoryId, pageable);
-        return products.map(this::convertToResponse);
+        return mapProductPage(products);
     }
 
-    private ProductResponse convertToResponse(Product product) {
+    private Page<ProductResponse> mapProductPage(Page<Product> productPage) {
+        List<Product> content = productPage.getContent();
+        if (content.isEmpty()) {
+            return productPage.map(p -> convertToResponse(p, 0, 5.0f, 0L));
+        }
+
+        Map<Long, Integer> soldMap = fetchSoldMap(content);
+        Map<Long, double[]> reviewStatsMap = fetchReviewStatsMap(content);
+
+        return productPage.map(product -> {
+            int sold = soldMap.getOrDefault(product.getId(), 0);
+            double[] stats = reviewStatsMap.get(product.getId());
+            float rating = stats != null ? (float) (Math.round(stats[0] * 10.0) / 10.0) : 5.0f;
+            long reviewCount = stats != null ? (long) stats[1] : 0L;
+            return convertToResponse(product, sold, rating, reviewCount);
+        });
+    }
+
+    public List<ProductResponse> mapProductList(List<Product> products) {
+        if (products == null || products.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<Long, Integer> soldMap = fetchSoldMap(products);
+        Map<Long, double[]> reviewStatsMap = fetchReviewStatsMap(products);
+
+        return products.stream().map(product -> {
+            int sold = soldMap.getOrDefault(product.getId(), 0);
+            double[] stats = reviewStatsMap.get(product.getId());
+            float rating = stats != null ? (float) (Math.round(stats[0] * 10.0) / 10.0) : 5.0f;
+            long reviewCount = stats != null ? (long) stats[1] : 0L;
+            return convertToResponse(product, sold, rating, reviewCount);
+        }).toList();
+    }
+
+    private Map<Long, Integer> fetchSoldMap(List<Product> products) {
+        Map<Long, Integer> soldMap = new HashMap<>();
+        if (orderItemRepository == null) return soldMap;
+
+        List<Long> ids = products.stream().map(Product::getId).toList();
+        List<Object[]> rows = orderItemRepository.sumDeliveredQuantityByProductIds(ids);
+        if (rows != null) {
+            for (Object[] row : rows) {
+                Long productId = ((Number) row[0]).longValue();
+                int qty = ((Number) row[1]).intValue();
+                soldMap.put(productId, qty);
+            }
+        }
+        return soldMap;
+    }
+
+    private Map<Long, double[]> fetchReviewStatsMap(List<Product> products) {
+        Map<Long, double[]> statsMap = new HashMap<>();
+        if (reviewRepository == null) return statsMap;
+
+        List<Long> ids = products.stream().map(Product::getId).toList();
+        List<Object[]> rows = reviewRepository.getReviewStatsByProductIds(ids);
+        if (rows != null) {
+            for (Object[] row : rows) {
+                Long productId = ((Number) row[0]).longValue();
+                double avg = row[1] != null ? ((Number) row[1]).doubleValue() : 5.0;
+                double count = row[2] != null ? ((Number) row[2]).doubleValue() : 0.0;
+                statsMap.put(productId, new double[]{avg, count});
+            }
+        }
+        return statsMap;
+    }
+
+    private ProductResponse convertToResponse(Product product, int totalSold, float finalRating, long reviewCount) {
         ProductResponse response = new ProductResponse();
         response.setId(product.getId());
         response.setName(product.getName());
         response.setDescription(product.getDescription());
-        
-        // Gọi hàm Overload setter nhận Double -> Tự chuyển đổi sang BigDecimal lưu vào DTO
         response.setPrice(product.getPrice() != null ? product.getPrice().doubleValue() : 0.0);
-        response.setDiscount(product.getDiscount());
-        response.setStock(product.getStock());
+        response.setDiscount(product.getDiscount() != null ? product.getDiscount() : 0);
+        response.setStock(product.getStock() != null ? product.getStock() : 0);
         response.setImage(product.getImage());
         response.setShopName(product.getShopName());
         response.setEta(product.getEta());
 
-        // ĐỒNG BỘ SONG SONG: Gán dữ liệu cho cả Object lồng nhau và các trường phẳng cũ
         if (product.getCategory() != null) {
-            // 1. Đổ dữ liệu vào Object lồng nhau cho Android Home nhận diện
             CategoryResponse catResp = new CategoryResponse();
             catResp.setId(product.getCategory().getId());
             catResp.setName(product.getCategory().getName());
             catResp.setDescription(product.getCategory().getDescription());
             catResp.setIcon(product.getCategory().getIcon());
-            response.setCategory(catResp); 
+            response.setCategory(catResp);
 
-            // 2. Giữ nguyên gán cho trường biến phẳng cũ đề phòng lỗi màn hình khác
             response.setCategoryId(product.getCategory().getId());
             response.setCategoryName(product.getCategory().getName());
         }
 
-        // Tính toán số lượng sản phẩm đã bán thực tế
-        int totalSold = 0;
-        if (orderItemRepository != null) {
-            List<OrderItem> soldItems = orderItemRepository.findByProductId(product.getId());
-            if (soldItems != null) {
-                totalSold = soldItems.stream()
-                        .filter(item -> item.getOrder() != null
-                                && "delivered".equalsIgnoreCase(item.getOrder().getStatus()))
-                        .mapToInt(OrderItem::getQuantity)
-                        .sum();
-            }
-        }
-        // Gán cho cả 2 trường sold cũ và mới
-        response.setSold(totalSold);
-        response.setSoldQuantity(totalSold);
+        int dbSold = product.getSold() != null ? product.getSold() : 0;
+        int effectiveSold = Math.max(totalSold, dbSold);
+        response.setSold(effectiveSold);
+        response.setSoldQuantity(effectiveSold);
 
-        // Tính toán rating trung bình thực tế
-        float finalRating = 5.0f;
-        if (reviewRepository != null) {
-            List<Review> reviews = reviewRepository.findByProductIdOrderByCreatedAtDesc(product.getId());
-            if (reviews != null && !reviews.isEmpty()) {
-                double avgRating = reviews.stream()
-                        .mapToDouble(Review::getRating)
-                        .average()
-                        .orElse(5.0);
-                finalRating = (float) (Math.round(avgRating * 10.0) / 10.0);
-            }
-        }
-        // Gọi hàm Overload setter nhận Double -> Tự đổi sang Float gán vào biến rating của DTO
         response.setRating((double) finalRating);
-        response.setAverageStars((double) finalRating); // Giữ biến phẳng cũ
+        response.setAverageStars((double) finalRating);
+        response.setReviewCount(reviewCount);
 
         return response;
     }

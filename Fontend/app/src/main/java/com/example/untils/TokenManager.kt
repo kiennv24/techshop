@@ -36,4 +36,8 @@ class TokenManager(context: Context) {
     fun clearSession() {
         prefs.edit().clear().apply()
     }
+
+    fun hasValidSession(): Boolean {
+        return !getToken().isNullOrBlank() && getUserId() > 0L
+    }
 }

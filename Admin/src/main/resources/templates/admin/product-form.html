@@ -7,10 +7,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="/css/admin.css">
     <style>
-        body { background-color: #f8f9fa; }
-        .card { border: none; border-radius: 12px; }
-        .card-header { background-color: #fff; border-bottom: 1px solid #efefef; }
-        .preview-img { max-width: 100%; max-height: 220px; object-fit: cover; border-radius: 8px; border: 1px solid #dee2e6; margin-top: 10px; }
+        .preview-img { max-width: 100%; max-height: 220px; object-fit: cover; border-radius: 8px; border: 1px solid #E5E7EB; margin-top: 10px; }
         .actions-sidebar { position: sticky; top: 24px; }
     </style>
 </head>
@@ -25,7 +22,6 @@
         <input type="hidden" th:field="*{id}" />
         <input type="hidden" th:field="*{rating}" />
         <input type="hidden" th:field="*{sold}" />
-        <input type="hidden" th:field="*{discount}" />
 
         <div class="row">
             <div class="col-md-8">
@@ -60,12 +56,28 @@
                             </div>
                         </div>
                         <div class="row">
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <div class="mb-3">
-                                    <label class="form-label fw-bold text-secondary">Số lượng tồn kho <span class="text-danger">*</span></label>
-                                    <input class="form-control" type="number" th:field="*{stock}" placeholder="Nhập số lượng nhập kho..." required />
+                                    <label class="form-label fw-bold text-secondary">% Giảm giá (0 - 99)</label>
+                                    <input class="form-control" type="number" min="0" max="99" th:field="*{discount}" placeholder="0" />
                                 </div>
                             </div>
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold text-secondary">Số lượng tồn kho <span class="text-danger">*</span></label>
+                                    <input class="form-control" type="number" min="0" th:field="*{stock}" placeholder="Nhập số lượng nhập kho..." required />
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold text-secondary">Giao dự kiến (ETA)</label>
+                                    <input class="form-control" type="text" th:field="*{eta}" placeholder="VD: 1-2 ngày, Giao 2h" />
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold text-secondary">Tên cửa hàng (Shop Name)</label>
+                            <input class="form-control" type="text" th:field="*{shopName}" placeholder="VD: TechShop Apple Flagship" />
                         </div>
                     </div>
                 </div>

@@ -16,4 +16,7 @@ public class CartItemResponse {
     private String productImage;
     private BigDecimal price;
     private Integer quantity;
+    private Integer discount;
+    private Integer stock;
+    private String shopName;
 }

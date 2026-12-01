@@ -45,6 +45,16 @@ public class AdminProductController {
                 System.out.println("Upload ảnh lên Cloudinary thành công: " + savedImagePath);
             }
 
+            int safeDiscount = product.getDiscount() != null
+                    ? Math.max(0, Math.min(99, product.getDiscount()))
+                    : 0;
+            String safeShopName = (product.getShopName() != null && !product.getShopName().isBlank())
+                    ? product.getShopName().trim()
+                    : "TechShop Official";
+            String safeEta = (product.getEta() != null && !product.getEta().isBlank())
+                    ? product.getEta().trim()
+                    : "1-2 ngày";
+
             // 2. Phân tách logic UPDATE thông minh bảo toàn dữ liệu ngầm
             if (product.getId() != null) {
                 Product existing = productRepository.findById(product.getId()).orElse(null);
@@ -52,7 +62,10 @@ public class AdminProductController {
                     existing.setName(product.getName());
                     existing.setDescription(product.getDescription());
                     existing.setPrice(product.getPrice());
+                    existing.setDiscount(safeDiscount);
                     existing.setStock(product.getStock());
+                    existing.setShopName(safeShopName);
+                    existing.setEta(safeEta);
                     existing.setCategory(product.getCategory());
                     
                     // Nếu người dùng tải ảnh mới lên thì ghi đè URL mới, ngược lại giữ nguyên URL cũ
@@ -67,6 +80,9 @@ public class AdminProductController {
             }
 
             // 3. Logic xử lý INSERT (Thêm mới sản phẩm hoàn toàn)
+            product.setDiscount(safeDiscount);
+            product.setShopName(safeShopName);
+            product.setEta(safeEta);
             if (savedImagePath != null) {
                 product.setImage(savedImagePath);
             } else {

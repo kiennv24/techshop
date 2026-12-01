@@ -5,8 +5,7 @@ import com.example.data.dto.request.RegisterRequest // ✅ Đã thêm import cho
 import com.example.data.dto.response.ApiResponse
 import com.example.data.dto.response.AuthResponse
 import com.example.data.remote.ApiService
-import com.google.gson.Gson
-import com.google.gson.JsonObject
+import com.example.untils.ApiErrorParser
 import retrofit2.HttpException
 
 class AuthRepository(private val apiService: ApiService) {
@@ -53,17 +52,9 @@ class AuthRepository(private val apiService: ApiService) {
         }
     }
 
-    /**
-     * Hàm phụ trợ dùng chung để bóc tách key "message" thông minh từ Backend Spring Boot trả về
-     */
     private fun parseErrorMessage(e: HttpException): String {
         val errorBody = e.response()?.errorBody()?.string()
-        val backendMessage = try {
-            val json = Gson().fromJson(errorBody, JsonObject::class.java)
-            if (json != null && json.has("message")) json.get("message").asString else null
-        } catch (_: Exception) {
-            null
-        }
+        val backendMessage = ApiErrorParser.extractMessage(errorBody)
 
         return backendMessage ?: when (e.code()) {
             401 -> "Sai email hoặc mật khẩu"

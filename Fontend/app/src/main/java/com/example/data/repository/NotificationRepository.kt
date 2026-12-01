@@ -14,4 +14,8 @@ class NotificationRepository(private val apiService: ApiService) {
     suspend fun markNotificationAsRead(notificationId: Long): Response<ApiResponse<Void>> {
         return apiService.markNotificationAsRead(notificationId)
     }
+
+    suspend fun markAllNotificationsAsRead(userId: Long): Response<ApiResponse<Void>> {
+        return apiService.markAllNotificationsAsRead(userId)
+    }
 }

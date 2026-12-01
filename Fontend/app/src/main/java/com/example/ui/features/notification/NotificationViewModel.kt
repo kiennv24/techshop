@@ -20,7 +20,6 @@ class NotificationViewModel(
     var isLoading = mutableStateOf(false)
     var errorMsg = mutableStateOf<String?>(null)
 
-    // Tải danh sách thông báo mới nhất
     fun loadNotifications() {
         val userId = tokenManager.getUserId()
         if (userId <= 0) {
@@ -35,7 +34,7 @@ class NotificationViewModel(
                 val response = repository.getUserNotifications(userId)
                 if (response.isSuccessful && response.body() != null) {
                     val apiResponse = response.body()!!
-                    if (apiResponse.success == true) {
+                    if (apiResponse.success) {
                         notificationList.value = apiResponse.data ?: emptyList()
                     } else {
                         errorMsg.value = apiResponse.message
@@ -51,19 +50,29 @@ class NotificationViewModel(
         }
     }
 
-    // Đánh dấu đã xem thông báo
     fun markAsRead(notificationId: Long) {
         viewModelScope.launch {
             try {
                 val response = repository.markNotificationAsRead(notificationId)
                 if (response.isSuccessful && response.body()?.success == true) {
-                    // Cập nhật trạng thái hiển thị cục bộ ngay trên bộ nhớ UI mà không cần fetch lại toàn bộ danh sách
                     notificationList.value = notificationList.value.map {
                         if (it.id == notificationId) it.copy(isRead = true) else it
                     }
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun markAllAsRead() {
+        val userId = tokenManager.getUserId()
+        if (userId <= 0) return
+
+        notificationList.value = notificationList.value.map { it.copy(isRead = true) }
+        viewModelScope.launch {
+            try {
+                repository.markAllNotificationsAsRead(userId)
+            } catch (_: Exception) {
             }
         }
     }

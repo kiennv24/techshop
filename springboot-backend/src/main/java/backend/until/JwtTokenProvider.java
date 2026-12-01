@@ -4,18 +4,33 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import java.nio.charset.StandardCharsets;
 import java.security.Key;
 import java.util.Date;
 
 @Component
 public class JwtTokenProvider {
 
-    // Tạo một chuỗi khóa bí mật an toàn có độ dài tối thiểu 256-bit để mã hóa hóa dữ liệu
-    private final Key jwtSecretKey = Keys.secretKeyFor(SignatureAlgorithm.HS256);
-    
-    // Cấu hình thời gian sống của Token (Ví dụ: 1 ngày = 86400000 mili-giây)
-    private final long jwtExpirationMs = 86400000L;
+    @Value("${app.jwtSecret:mySecretKeyForJWTAuthenticationTokenGenerationAndValidationShoppingAPI}")
+    private String jwtSecret;
+
+    @Value("${app.jwtExpirationInMs:86400000}")
+    private long jwtExpirationMs;
+
+    private Key jwtSecretKey;
+
+    @PostConstruct
+    public void init() {
+        byte[] keyBytes = jwtSecret.getBytes(StandardCharsets.UTF_8);
+        if (keyBytes.length < 32) {
+            this.jwtSecretKey = Keys.secretKeyFor(SignatureAlgorithm.HS256);
+        } else {
+            this.jwtSecretKey = Keys.hmacShaKeyFor(keyBytes);
+        }
+    }
 
     /**
      * Hàm sinh Token thật: Gói cả Username và UserId vào bên trong chuỗi mã hóa

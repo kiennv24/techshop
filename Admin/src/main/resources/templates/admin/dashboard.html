@@ -7,34 +7,26 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="/css/admin.css">
     <style>
-        body { background-color: #f8f9fa; }
-        .stat-card { 
-            border: none; 
-            border-radius: 10px; 
+        .stat-card {
             transition: transform 0.2s;
         }
         .stat-card:hover { transform: translateY(-3px); }
-        .stat-card.primary { border-left: 5px solid #0d6efd; }
-        .stat-card.success { border-left: 5px solid #198754; }
-        .stat-card.info { border-left: 5px solid #0dcaf0; }
-        .stat-card.warning { border-left: 5px solid #ffc107; }
-        .stat-value { font-size: 2.2rem; font-weight: 700; color: #212529; }
-        .stat-label { color: #6c757d; font-size: 0.95rem; font-weight: 600; margin-bottom: 5px; }
-        .card { border-radius: 10px; border: none; }
-        .card-header { background-color: #fff; border-bottom: 1px solid #efefef; font-weight: bold; }
-        .table th { font-weight: 600; color: #495057; }
+        .stat-card.primary { border-left: 4px solid #5E17EB !important; }
+        .stat-card.success { border-left: 4px solid #10B981 !important; }
+        .stat-card.info { border-left: 4px solid #2563EB !important; }
+        .stat-card.warning { border-left: 4px solid #F59E0B !important; }
         .icon-shape {
             width: 48px;
             height: 48px;
-            background-color: #f8f9fa;
-            border-radius: 50%;
+            background-color: #F3EEFF;
+            border-radius: 12px;
             display: flex;
             align-items: center;
             justify-content: center;
         }
     </style>
 </head>
-<body>
+<body class="p-3">
 <div th:replace="~{admin/header :: header}"></div>
 
 <div class="container-fluid mt-4 px-4">
@@ -73,7 +65,7 @@
                         <div class="stat-label">Tổng sản phẩm</div>
                         <div class="stat-value" id="productCount">-</div>
                     </div>
-                    <div class="icon-shape text-info">
+                    <div class="icon-shape icon-shape-blue">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" class="bi bi-box-seam" viewBox="0 0 16 16"><path d="M8.186 1.113a.5.5 0 0 0-.372 0L1.846 3.5l2.404.961L10.404 2zm3.564 1.426L5.596 5 8 5.961 14.154 3.5zm3.25 1.7-6.5 2.6v7.922l6.5-2.6V4.24zM7.5 14.744V6.838L1 4.24v7.922zm-5.717-10.3 6.5-2.6a.5.5 0 0 1 .372 0l6.5 2.6a.5.5 0 0 1 0 .928l-6.5 2.6a.5.5 0 0 1-.372 0l-6.5-2.6a.5.5 0 0 1 0-.928z"/></svg>
                     </div>
                 </div>
@@ -173,7 +165,7 @@
                             <tr>
                                 <th class="ps-3" style="width: 70px;">Hình ảnh</th>
                                 <th>Tên sản phẩm</th>
-                                <th>Danh mục mục</th>
+                                <th>Danh mục</th>
                                 <th>Đơn giá</th>
                                 <th class="text-center">Số lượng đã bán</th>
                                 <th class="pe-3">Trạng thái kho</th>
@@ -237,7 +229,7 @@
                     // Tự động phân tích trường dữ liệu dựa trên cấu trúc API trả về thực tế
                     const orderId = o.id ?? '-';
                     const customerName = o.userName ?? (o.user != null ? o.user.name : 'Khách');
-                    const orderStatus = o.status ?? 'pending';
+                    const orderStatus = (o.status ?? 'pending').toLowerCase();
                     const finalPrice = o.totalPrice ?? 0;
 
                     return `
@@ -305,13 +297,15 @@
                 datasets: [{
                     label: 'Doanh thu',
                     data: values,
-                    borderColor: '#0d6efd',
-                    backgroundColor: 'rgba(13, 110, 253, 0.06)',
+                    borderColor: '#5E17EB',
+                    backgroundColor: 'rgba(94, 23, 235, 0.08)',
                     tension: 0.35,
                     fill: true,
                     borderWidth: 3,
-                    pointBackgroundColor: '#0d6efd',
-                    pointHoverRadius: 5
+                    pointBackgroundColor: '#2563EB',
+                    pointBorderColor: '#FFFFFF',
+                    pointBorderWidth: 2,
+                    pointHoverRadius: 6
                 }]
             },
             options: {
@@ -337,8 +331,9 @@
 
     // Chuẩn hóa bộ nhãn dịch trạng thái đơn hàng đồng bộ
     function translateStatus(s) {
+        const key = (s || '').toLowerCase();
         return {
-            'pending': 'Chờ xử lý',
+            'pending': 'Chờ xác nhận',
             'confirmed': 'Đã xác nhận',
             'processing': 'Đang xử lý',
             'shipping': 'Đang giao',
@@ -346,7 +341,7 @@
             'delivered': 'Đã giao',
             'completed': 'Hoàn thành',
             'cancelled': 'Đã hủy'
-        }[s] || s;
+        }[key] || s;
     }
 
     // Kích hoạt nạp luồng tập trung khi tài liệu HTML đã sẵn sàng cấu trúc cây DOM

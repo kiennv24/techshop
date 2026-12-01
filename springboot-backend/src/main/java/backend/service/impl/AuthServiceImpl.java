@@ -27,16 +27,25 @@ public class AuthServiceImpl implements AuthService {
     
     @Override
     public AuthResponse register(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Email already registered");
+        String email = request.getEmail() != null ? request.getEmail().trim() : "";
+        String phone = request.getPhone() != null ? request.getPhone().trim() : null;
+
+        if (email.isEmpty()) {
+            throw new RuntimeException("Vui lòng nhập địa chỉ email");
+        }
+        if (userRepository.existsByEmail(email)) {
+            throw new RuntimeException("Email này đã được đăng ký");
+        }
+        if (phone != null && !phone.isEmpty() && userRepository.existsByPhone(phone)) {
+            throw new RuntimeException("Số điện thoại này đã được đăng ký");
         }
         
         User user = new User();
-        user.setEmail(request.getEmail());
-        user.setName(request.getName());
+        user.setEmail(email);
+        user.setName(request.getName() != null ? request.getName().trim() : "");
         user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setPhone(request.getPhone());
-        user.setAddress(request.getAddress());
+        user.setPhone(phone != null && !phone.isEmpty() ? phone : null);
+        user.setAddress(request.getAddress() != null ? request.getAddress().trim() : null);
         user.setRole("user");
         user.setCreatedAt(LocalDateTime.now());
         user.setUpdatedAt(LocalDateTime.now());
@@ -66,6 +75,10 @@ public class AuthServiceImpl implements AuthService {
         
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             throw new InvalidCredentialsException("Invalid email or password");
+        }
+
+        if (user.isAccountLocked()) {
+            throw new InvalidCredentialsException("Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên!");
         }
         
         // CẬP NHẬT: Sinh JWT Token thật chứa cả Email và ID kiểu Long khi đăng nhập

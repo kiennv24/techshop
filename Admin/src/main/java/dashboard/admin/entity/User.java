@@ -1,5 +1,6 @@
 package dashboard.admin.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -23,6 +24,7 @@ public class User {
     @Column(unique = true)
     private String phone;
 
+    @JsonIgnore
     @Column(nullable = false)
     private String password;
 
@@ -37,11 +39,18 @@ public class User {
 
     private String avatar;
 
+    @Column(name = "is_locked")
+    private Boolean locked = false;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    public boolean isAccountLocked() {
+        return Boolean.TRUE.equals(locked);
+    }
 
     @PrePersist
     protected void onCreate() {

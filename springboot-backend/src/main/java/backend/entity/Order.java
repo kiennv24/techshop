@@ -38,6 +38,21 @@ public class Order {
 private String phoneNumber;
     
     private String paymentMethod;
+
+    @Column(name = "payment_status")
+    private String paymentStatus = "UNPAID";
+
+    @Column(name = "shipping_fee")
+    private BigDecimal shippingFee = BigDecimal.ZERO;
+
+    @Column(name = "discount_amount")
+    private BigDecimal discountAmount = BigDecimal.ZERO;
+
+    @Column(name = "voucher_code")
+    private String voucherCode;
+
+    @Column(columnDefinition = "TEXT")
+    private String note;
     
     @Column(name = "created_at")
     private LocalDateTime createdAt;

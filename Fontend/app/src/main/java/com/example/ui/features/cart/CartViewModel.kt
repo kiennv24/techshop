@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.dto.response.CartItemResponse
+import com.example.data.dto.response.OrderItemResponse
 import com.example.data.repository.CartRepository
 import com.example.untils.TokenManager
 import kotlinx.coroutines.launch
@@ -19,6 +20,8 @@ class CartViewModel(
 
     var cartItems = mutableStateOf<List<CartItemResponse>>(emptyList())
         private set
+    var selectedProductIds = mutableStateOf<Set<Long>>(emptySet())
+        private set
     var isLoading = mutableStateOf(false)
         private set
     var errorMessage = mutableStateOf<String?>(null)
@@ -27,13 +30,13 @@ class CartViewModel(
     var buyNowItem = mutableStateOf<CartItemResponse?>(null)
         private set
 
-    /**
-     * Tải danh sách sản phẩm trong giỏ hàng từ Server về
-     */
+    private var hasInitializedSelection = false
+
     fun loadCart() {
         val userId = tokenManager.getUserId()
         if (userId <= 0) {
-            errorMessage.value = "Bạn cần đăng nhập để xem giỏ hàng"
+            cartItems.value = emptyList()
+            selectedProductIds.value = emptySet()
             return
         }
 
@@ -42,11 +45,18 @@ class CartViewModel(
             errorMessage.value = null
             try {
                 val response = repository.getCart(userId)
-
                 if (response.isSuccessful && response.body() != null) {
                     val apiResponse = response.body()!!
-                    if (apiResponse.success == true) {
-                        cartItems.value = apiResponse.data ?: emptyList()
+                    if (apiResponse.success) {
+                        val loaded = apiResponse.data ?: emptyList()
+                        cartItems.value = loaded
+                        val availableIds = loaded.map { it.productId }.toSet()
+                        selectedProductIds.value = if (!hasInitializedSelection) {
+                            hasInitializedSelection = true
+                            availableIds
+                        } else {
+                            selectedProductIds.value.intersect(availableIds)
+                        }
                     } else {
                         errorMessage.value = apiResponse.message ?: "Không thể tải giỏ hàng"
                     }
@@ -61,9 +71,27 @@ class CartViewModel(
         }
     }
 
-    /**
-     * Cập nhật số lượng sản phẩm trong giỏ hàng - ĐÃ TỐI ƯU MƯỢT MÀ
-     */
+    fun toggleItemSelection(productId: Long, checked: Boolean) {
+        selectedProductIds.value = if (checked) {
+            selectedProductIds.value + productId
+        } else {
+            selectedProductIds.value - productId
+        }
+    }
+
+    fun toggleSelectAll(selectAll: Boolean) {
+        selectedProductIds.value = if (selectAll) {
+            cartItems.value.map { it.productId }.toSet()
+        } else {
+            emptySet()
+        }
+    }
+
+    fun getSelectedCartItems(): List<CartItemResponse> {
+        val selected = selectedProductIds.value
+        return cartItems.value.filter { selected.contains(it.productId) }
+    }
+
     fun updateQuantity(productId: Long, quantity: Int) {
         val userId = tokenManager.getUserId()
         if (userId <= 0) {
@@ -71,21 +99,17 @@ class CartViewModel(
             return
         }
 
-        // 1. Cập nhật cục bộ trên bộ nhớ RAM bằng cách so sánh ".productId"
         val originalList = cartItems.value
         cartItems.value = originalList.map { item ->
-            // 🟢 ĐÃ ĐỒNG BỘ: Dùng item.productId để khớp với key { it.productId } bên giao diện UI
             if (item.productId == productId) item.copy(quantity = quantity) else item
         }
 
         viewModelScope.launch {
             try {
                 val response = repository.updateQuantity(userId, productId, quantity)
-
                 if (response.isSuccessful && response.body() != null) {
                     val apiResponse = response.body()!!
-                    if (apiResponse.success != true) {
-                        // Nếu server báo lỗi, hoàn tác (rollback) dữ liệu cũ tránh lệch dòng tiền
+                    if (!apiResponse.success) {
                         cartItems.value = originalList
                         errorMessage.value = apiResponse.message ?: "Không thể cập nhật số lượng"
                     }
@@ -100,9 +124,6 @@ class CartViewModel(
         }
     }
 
-    /**
-     * Xóa sản phẩm khỏi giỏ hàng (Không reload trang)
-     */
     fun removeItem(productId: Long) {
         val userId = tokenManager.getUserId()
         if (userId <= 0) {
@@ -110,19 +131,16 @@ class CartViewModel(
             return
         }
 
-        // 1. Lọc bỏ ngay lập tức item bị xóa trên RAM để card biến mất mượt mà
         val originalList = cartItems.value
-        // 🟢 ĐÃ ĐỒNG BỘ: Sử dụng it.productId để lọc chính xác thẻ cần xóa
         cartItems.value = originalList.filter { it.productId != productId }
+        selectedProductIds.value = selectedProductIds.value - productId
 
         viewModelScope.launch {
             try {
                 val response = repository.deleteItem(userId, productId)
-
                 if (response.isSuccessful && response.body() != null) {
                     val apiResponse = response.body()!!
-                    if (apiResponse.success != true) {
-                        // Nếu server xóa thất bại, nạp lại danh sách cũ
+                    if (!apiResponse.success) {
                         cartItems.value = originalList
                         errorMessage.value = apiResponse.message ?: "Không thể xóa sản phẩm"
                     }
@@ -137,9 +155,6 @@ class CartViewModel(
         }
     }
 
-    /**
-     * Thêm sản phẩm vào giỏ hàng
-     */
     fun addToCart(productId: Long, quantity: Int) {
         val userId = tokenManager.getUserId()
         if (userId <= 0) {
@@ -153,13 +168,12 @@ class CartViewModel(
                     "productId" to productId,
                     "quantity" to quantity
                 )
-
                 val response = repository.addToCart(userId, requestBody)
-
                 if (response.isSuccessful && response.body() != null) {
                     val apiResponse = response.body()!!
-                    if (apiResponse.success == true) {
-                        loadCart() // Khi thêm mới từ trang chi tiết thì vẫn gọi load để đồng bộ số lượng tổng
+                    if (apiResponse.success) {
+                        selectedProductIds.value = selectedProductIds.value + productId
+                        loadCart()
                     } else {
                         errorMessage.value = apiResponse.message ?: "Không thể thêm vào giỏ hàng"
                     }
@@ -172,18 +186,56 @@ class CartViewModel(
         }
     }
 
-    fun setBuyNowItem(productId: Long, productName: String?, productImage: String?, price: Double?) {
+    fun buyAgain(items: List<OrderItemResponse>, onComplete: () -> Unit) {
+        val userId = tokenManager.getUserId()
+        if (userId <= 0 || items.isEmpty()) return
+
+        viewModelScope.launch {
+            try {
+                for (item in items) {
+                    val body = mapOf("productId" to item.productId, "quantity" to item.quantity.coerceAtLeast(1))
+                    repository.addToCart(userId, body)
+                    selectedProductIds.value = selectedProductIds.value + item.productId
+                }
+                loadCart()
+                onComplete()
+            } catch (e: Exception) {
+                errorMessage.value = e.localizedMessage ?: "Không thể mua lại đơn hàng"
+            }
+        }
+    }
+
+    fun setBuyNowItem(
+        productId: Long,
+        productName: String?,
+        productImage: String?,
+        price: Double?,
+        discount: Int? = 0,
+        stock: Int? = 100,
+        shopName: String? = null,
+        quantity: Int = 1
+    ) {
         buyNowItem.value = CartItemResponse(
             id = 0L,
             productId = productId,
             productName = productName ?: "",
             productImage = productImage ?: "",
             price = price ?: 0.0,
-            quantity = 1
+            quantity = quantity,
+            discount = discount ?: 0,
+            stock = stock ?: 100,
+            shopName = shopName
         )
     }
 
     fun clearBuyNowItem() {
         buyNowItem.value = null
+    }
+
+    fun resetSessionState() {
+        cartItems.value = emptyList()
+        selectedProductIds.value = emptySet()
+        buyNowItem.value = null
+        hasInitializedSelection = false
     }
 }

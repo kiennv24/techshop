@@ -12,6 +12,12 @@ data class OrderRequest(
     @SerializedName("paymentMethod")
     val paymentMethod: String,
 
+    @SerializedName("voucherCode")
+    val voucherCode: String? = null,
+
+    @SerializedName("note")
+    val note: String? = null,
+
     @SerializedName("items")
     val items: List<CartItemRequest>
 )

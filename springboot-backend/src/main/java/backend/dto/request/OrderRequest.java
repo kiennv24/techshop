@@ -21,6 +21,12 @@ public class OrderRequest {
     @JsonProperty("paymentMethod")
     private String paymentMethod = "COD";
 
+    @JsonProperty("voucherCode")
+    private String voucherCode;
+
+    @JsonProperty("note")
+    private String note;
+
     @JsonProperty("items")
     private List<CartItemRequest> items = new ArrayList<>();
 }

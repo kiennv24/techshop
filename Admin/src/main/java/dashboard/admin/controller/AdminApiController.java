@@ -38,6 +38,7 @@ public class AdminApiController {
         long inventoryCount = productRepository.count();
         
         BigDecimal sales = orderRepository.findAll().stream()
+                .filter(o -> !"cancelled".equalsIgnoreCase(o.getStatus()))
                 .map(Order::getTotalPrice)
                 .filter(p -> p != null)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -67,15 +68,17 @@ public class AdminApiController {
     @GetMapping("/orders-summary")
     public List<Map<String, Object>> ordersSummary() {
         List<Map<String, Object>> out = new java.util.ArrayList<>();
-        orderRepository.findAll().forEach(o -> {
-            Map<String, Object> m = new HashMap<>();
-            m.put("id", o.getId());
-            m.put("userName", o.getUser() != null ? o.getUser().getName() : "Khách");
-            m.put("status", o.getStatus());
-            m.put("totalPrice", o.getTotalPrice());
-            m.put("createdAt", o.getCreatedAt() != null ? o.getCreatedAt().toString() : null);
-            out.add(m);
-        });
+        orderRepository.findAll().stream()
+                .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
+                .forEach(o -> {
+                    Map<String, Object> m = new HashMap<>();
+                    m.put("id", o.getId());
+                    m.put("userName", o.getUser() != null ? o.getUser().getName() : "Khách");
+                    m.put("status", o.getStatus());
+                    m.put("totalPrice", o.getTotalPrice());
+                    m.put("createdAt", o.getCreatedAt() != null ? o.getCreatedAt().toString() : null);
+                    out.add(m);
+                });
         return out;
     }
 
@@ -105,8 +108,10 @@ public class AdminApiController {
             map.put(ym.toString(), java.math.BigDecimal.ZERO);
         }
         
-        // Duyệt đơn hàng và cộng dồn doanh thu
-        orderRepository.findAll().forEach(o -> {
+        // Duyệt đơn hàng hợp lệ (không tính đơn đã hủy) và cộng dồn doanh thu
+        orderRepository.findAll().stream()
+                .filter(o -> !"cancelled".equalsIgnoreCase(o.getStatus()))
+                .forEach(o -> {
             if (o.getCreatedAt() != null) {
                 java.time.YearMonth ym = java.time.YearMonth.from(o.getCreatedAt().toLocalDate());
                 String key = ym.toString();
@@ -125,7 +130,9 @@ public class AdminApiController {
     @GetMapping("/top-products")
     public Map<String, Object> topProducts() {
         Map<Long, Integer> counts = new HashMap<>();
-        orderRepository.findAll().forEach(o -> {
+        orderRepository.findAll().stream()
+                .filter(o -> !"cancelled".equalsIgnoreCase(o.getStatus()))
+                .forEach(o -> {
             if (o.getOrderItems() != null) {
                 o.getOrderItems().forEach(it -> {
                     if (it.getProduct() != null) {

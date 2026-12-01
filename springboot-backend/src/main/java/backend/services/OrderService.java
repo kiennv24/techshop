@@ -17,6 +17,7 @@ public interface OrderService {
     Page<OrderResponse> getUserOrdersPaginated(Long userId, Pageable pageable);
     
     void updateOrderStatus(Long id, String status);
+    void confirmTransferByCustomer(Long orderId);
     List<OrderResponse> getUserOrdersByStatus(Long userId, String status);
     
 }

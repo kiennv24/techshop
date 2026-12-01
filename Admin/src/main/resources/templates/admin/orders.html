@@ -18,9 +18,10 @@
                     <th>Khách hàng</th>
                     <th>Email</th>
                     <th>Trạng thái</th>
+                    <th>Thanh toán</th>
                     <th>Tổng tiền</th>
                     <th>Ngày đặt</th>
-                    <th style="width: 180px;">Thao tác</th> </tr>
+                    <th style="width: 120px;">Thao tác</th> </tr>
             </thead>
             <tbody>
                 <tr th:each="o : ${orders}">
@@ -29,8 +30,14 @@
                     <td th:text="${o.user != null ? o.user.email : 'N/A'}"></td>
                     <td>
                         <span class="badge"
-                            th:classappend="${o.status == 'pending' ? 'bg-warning text-dark' : (o.status == 'confirmed' ? 'bg-info text-dark' : (o.status == 'shipping' ? 'bg-primary' : (o.status == 'delivered' ? 'bg-success' : 'bg-danger')))}"
-                            th:text="${o.status == 'pending' ? 'Chưa xử lý' : (o.status == 'confirmed' ? 'Đã xác nhận' : (o.status == 'shipping' ? 'Đang giao' : (o.status == 'delivered' ? 'Đã giao' : 'Đã hủy')))}"></span>
+                            th:classappend="${#strings.equalsIgnoreCase(o.status, 'pending') ? 'bg-warning text-dark' : (#strings.equalsIgnoreCase(o.status, 'confirmed') ? 'bg-info text-dark' : (#strings.equalsIgnoreCase(o.status, 'shipping') ? 'bg-primary' : (#strings.equalsIgnoreCase(o.status, 'delivered') ? 'bg-success' : 'bg-danger')))}"
+                            th:text="${#strings.equalsIgnoreCase(o.status, 'pending') ? 'Chờ xác nhận' : (#strings.equalsIgnoreCase(o.status, 'confirmed') ? 'Đã xác nhận' : (#strings.equalsIgnoreCase(o.status, 'shipping') ? 'Đang giao' : (#strings.equalsIgnoreCase(o.status, 'delivered') ? 'Đã giao' : 'Đã hủy')))}"></span>
+                    </td>
+                    <td>
+                        <div class="small text-muted" th:text="${o.paymentMethod != null ? o.paymentMethod : 'COD'}"></div>
+                        <span class="badge"
+                              th:classappend="${#strings.equalsIgnoreCase(o.paymentStatus, 'PAID') ? 'bg-success' : (#strings.equalsIgnoreCase(o.paymentStatus, 'PENDING_CONFIRM') ? 'bg-warning text-dark' : 'bg-secondary')}"
+                              th:text="${#strings.equalsIgnoreCase(o.paymentStatus, 'PAID') ? 'Đã thanh toán' : (#strings.equalsIgnoreCase(o.paymentStatus, 'PENDING_CONFIRM') ? 'Chờ xác nhận tiền' : 'Chưa thanh toán')}"></span>
                     </td>
                     <td><strong th:text="${#numbers.formatDecimal(o.totalPrice, 0, 'COMMA', 0, 'POINT')}"></strong> đ</td>
                     
@@ -39,12 +46,6 @@
                     <td>
                         <div class="d-flex gap-1">
                             <a th:href="@{'/admin/orders/' + ${o.id}}" class="btn btn-sm btn-info text-white">Xem</a>
-                            
-                            
-                            
-                            <form th:action="@{'/admin/orders/' + ${o.id} + '/delete'}" method="post" style="display:inline" onsubmit="return confirm('Xóa đơn hàng?');">
-                                <button class="btn btn-sm btn-danger">Xóa</button>
-                            </form>
                         </div>
                     </td>
                 </tr>

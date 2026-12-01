@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8" />
+    <title>Quản lý Voucher</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body class="p-3">
+<div th:replace="~{admin/header :: header}"></div>
+
+<div class="container-fluid mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2>Quản lý Mã giảm giá (Voucher)</h2>
+        <a class="btn btn-sm btn-primary px-3" href="/admin/vouchers/new">+ Thêm voucher</a>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>Mã Code</th>
+                    <th>Tiêu đề</th>
+                    <th>Loại giảm</th>
+                    <th>Giá trị / Tối đa</th>
+                    <th>Đơn tối thiểu</th>
+                    <th>Đã dùng / Giới hạn</th>
+                    <th>Hạn sử dụng</th>
+                    <th>Trạng thái</th>
+                    <th style="width: 220px;">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="v : ${vouchers}">
+                    <td><span class="badge bg-primary fs-6" th:text="${v.code}"></span></td>
+                    <td>
+                        <strong th:text="${v.title}"></strong>
+                        <div class="small text-muted" th:text="${v.description}"></div>
+                    </td>
+                    <td>
+                        <span class="badge bg-light text-dark border"
+                              th:text="${v.discountType == 'PERCENT' ? 'Phần trăm (%)' : (v.discountType == 'FREESHIP' ? 'Miễn phí ship' : 'Giảm trực tiếp')}"></span>
+                    </td>
+                    <td>
+                        <span th:if="${v.discountType == 'PERCENT'}" th:text="${v.discountValue.intValue()} + '%'"></span>
+                        <span th:if="${v.discountType != 'PERCENT'}" th:text="${#numbers.formatDecimal(v.discountValue, 0, 'COMMA', 0, 'POINT')} + ' đ'"></span>
+                        <div class="small text-muted" th:if="${v.maxDiscountAmount != null}">
+                            Tối đa: <span th:text="${#numbers.formatDecimal(v.maxDiscountAmount, 0, 'COMMA', 0, 'POINT')}"></span> đ
+                        </div>
+                    </td>
+                    <td th:text="${#numbers.formatDecimal(v.minOrderValue, 0, 'COMMA', 0, 'POINT')} + ' đ'"></td>
+                    <td th:text="${(v.usedCount != null ? v.usedCount : 0) + ' / ' + (v.usageLimit != null ? v.usageLimit : 0)}"></td>
+                    <td th:text="${v.expiresAt != null ? #temporals.format(v.expiresAt, 'dd/MM/yyyy HH:mm') : 'Không giới hạn'}"></td>
+                    <td>
+                        <span class="badge"
+                              th:classappend="${v.active ? 'bg-success' : 'bg-secondary'}"
+                              th:text="${v.active ? 'Đang bật' : 'Đã tắt'}"></span>
+                    </td>
+                    <td>
+                        <div class="d-flex gap-1">
+                            <a th:href="@{'/admin/vouchers/' + ${v.id} + '/edit'}" class="btn btn-sm btn-warning text-dark">Sửa</a>
+                            <form th:action="@{'/admin/vouchers/' + ${v.id} + '/toggle'}" method="post" style="display:inline">
+                                <button class="btn btn-sm"
+                                        th:classappend="${v.active ? 'btn-outline-secondary' : 'btn-outline-success'}"
+                                        th:text="${v.active ? 'Tắt' : 'Bật'}"></button>
+                            </form>
+                            <form th:action="@{'/admin/vouchers/' + ${v.id} + '/delete'}" method="post" style="display:inline"
+                                  onsubmit="return confirm('Xóa mã giảm giá này?');">
+                                <button class="btn btn-sm btn-danger">Xóa</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <div th:if="${vouchers.isEmpty()}" class="alert alert-info">
+        Chưa có mã giảm giá nào. <a href="/admin/vouchers/new" class="alert-link">Thêm voucher mới ngay</a>
+    </div>
+</div>
+
+<div th:replace="~{admin/footer :: footer}"></div>
+</body>
+</html>

@@ -24,6 +24,7 @@ public class ProductResponse {
     private String categoryName;
     private Integer soldQuantity;
     private Double averageStars;
+    private Long reviewCount;
 
     private CategoryResponse category;
 

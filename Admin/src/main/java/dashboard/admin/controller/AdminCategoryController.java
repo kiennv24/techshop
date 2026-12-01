@@ -41,6 +41,7 @@ public class AdminCategoryController {
                 if (existingCategory != null) {
                     existingCategory.setName(category.getName());
                     existingCategory.setDescription(category.getDescription());
+                    existingCategory.setIcon(category.getIcon());
                     
                     categoryRepository.save(existingCategory);
                     System.out.println("--> Cập nhật thành công danh mục ID: " + category.getId());

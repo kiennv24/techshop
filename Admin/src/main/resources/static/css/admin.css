@@ -1,74 +1,162 @@
+:root {
+	--ts-purple: #5E17EB;
+	--ts-purple-dark: #4B11C2;
+	--ts-purple-light: #F3EEFF;
+	--ts-blue: #2563EB;
+	--ts-dark-hero: #141528;
+	--ts-canvas: #F6F7FB;
+	--ts-surface: #FFFFFF;
+	--ts-border: #E5E7EB;
+	--ts-ink: #111827;
+	--ts-secondary: #4B5563;
+	--ts-muted: #6B7280;
+}
+
 body {
-	background: #f4f6f9;
-	font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+	background-color: var(--ts-canvas) !important;
+	color: var(--ts-ink);
+	font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
 	padding-bottom: 40px;
 }
 
-.card {
-	border: none;
+.techshop-navbar {
+	background: linear-gradient(90deg, #141528 0%, #371B87 55%, #2563EB 100%) !important;
+	border-radius: 12px;
+	padding: 0.65rem 1.1rem;
+	box-shadow: 0 6px 20px rgba(20, 21, 40, 0.16);
+}
+
+.techshop-navbar .navbar-brand {
+	font-weight: 700;
+	letter-spacing: -0.3px;
+}
+
+.techshop-navbar .nav-link {
+	color: rgba(255, 255, 255, 0.85) !important;
+	font-weight: 500;
 	border-radius: 8px;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-	transition: all 0.3s ease;
+	padding: 0.45rem 0.8rem !important;
+	transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.techshop-navbar .nav-link:hover,
+.techshop-navbar .nav-link.active {
+	background-color: rgba(255, 255, 255, 0.14);
+	color: #FFFFFF !important;
+}
+
+.brand-monogram {
+	width: 32px;
+	height: 32px;
+	border-radius: 9px;
+	background: linear-gradient(135deg, #5E17EB, #2563EB);
+	color: #FFFFFF;
+	font-weight: 800;
+	font-size: 16px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-shadow: 0 2px 8px rgba(94, 23, 235, 0.35);
+}
+
+.card, .card-box {
+	background: var(--ts-surface);
+	border: 1px solid var(--ts-border) !important;
+	border-radius: 12px !important;
+	box-shadow: 0 1px 3px rgba(17, 24, 39, 0.04) !important;
+	transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .card:hover {
-	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+	box-shadow: 0 6px 18px rgba(94, 23, 235, 0.07) !important;
 }
 
-.card-text {
-	font-size: 1.6rem;
+.card-header {
+	background-color: #FFFFFF !important;
+	border-bottom: 1px solid var(--ts-border) !important;
+	border-top-left-radius: 12px !important;
+	border-top-right-radius: 12px !important;
 	font-weight: 600;
 }
 
-.card-title {
-	font-size: 18px;
+.btn-primary {
+	background: linear-gradient(135deg, var(--ts-purple), var(--ts-blue)) !important;
+	border: none !important;
+	color: #FFFFFF !important;
+	font-weight: 600;
+	border-radius: 8px;
+}
+
+.btn-primary:hover, .btn-primary:focus {
+	background: linear-gradient(135deg, var(--ts-purple-dark), #1D4ED8) !important;
+	color: #FFFFFF !important;
+}
+
+.btn-outline-primary {
+	color: var(--ts-purple) !important;
+	border-color: var(--ts-purple) !important;
 	font-weight: 600;
 }
 
-.navbar-brand {
-	font-weight: 700;
+.btn-outline-primary:hover {
+	background-color: var(--ts-purple) !important;
+	border-color: var(--ts-purple) !important;
+	color: #FFFFFF !important;
 }
 
-.navbar {
-	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+.btn-info {
+	background-color: var(--ts-blue) !important;
+	border-color: var(--ts-blue) !important;
+	color: #FFFFFF !important;
 }
 
-.container h2 {
-	margin-bottom: 0.5rem;
+.bg-primary {
+	background-color: var(--ts-purple) !important;
+}
+
+.text-primary {
+	color: var(--ts-purple) !important;
+}
+
+.table thead.table-light th,
+.table th {
+	background-color: #F9FAFB !important;
+	color: var(--ts-secondary);
+	font-weight: 600;
+	border-bottom: 1px solid var(--ts-border);
 }
 
 .table-hover tbody tr:hover {
-	background: rgba(0, 0, 0, 0.03);
+	background-color: #F8F6FF !important;
 }
 
 .btn-sm {
-	padding: .35rem .6rem;
-	border-radius: 4px;
+	padding: 0.35rem 0.65rem;
+	border-radius: 7px;
 	font-weight: 500;
-	transition: all 0.2s ease;
+	transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 .btn-sm:hover {
 	transform: translateY(-1px);
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+	box-shadow: 0 3px 10px rgba(94, 23, 235, 0.14);
 }
 
 .form-control, .form-select {
-	border-radius: 6px;
-	border: 1px solid #e0e0e0;
-	transition: all 0.2s ease;
+	border-radius: 8px;
+	border: 1px solid var(--ts-border);
+	transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .form-control:focus, .form-select:focus {
-	border-color: #0d6efd;
-	box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+	border-color: var(--ts-purple);
+	box-shadow: 0 0 0 0.2rem rgba(94, 23, 235, 0.16);
 }
 
 .stat-card {
-	border: none;
-	border-radius: 8px;
-	background: white;
-	padding: 1.5rem;
+	border: 1px solid var(--ts-border) !important;
+	border-radius: 12px;
+	background: #FFFFFF;
 	position: relative;
 	overflow: hidden;
 }
@@ -83,46 +171,56 @@ body {
 }
 
 .stat-card.primary::before {
-	background: #0d6efd;
+	background: linear-gradient(90deg, var(--ts-purple), var(--ts-blue));
 }
 
 .stat-card.success::before {
-	background: #198754;
+	background: #10B981;
 }
 
 .stat-card.info::before {
-	background: #0dcaf0;
+	background: var(--ts-blue);
 }
 
 .stat-card.warning::before {
-	background: #ffc107;
+	background: #F59E0B;
 }
 
 .stat-value {
-	font-size: 2.5rem;
+	font-size: 2rem;
 	font-weight: 700;
-	margin-top: 0.5rem;
-	color: #212529;
+	margin-top: 0.35rem;
+	color: var(--ts-ink);
 }
 
 .stat-label {
-	color: #6c757d;
+	color: var(--ts-muted);
 	font-size: 0.9rem;
-	font-weight: 500;
+	font-weight: 600;
+}
+
+.icon-shape-purple {
+	background-color: var(--ts-purple-light);
+	color: var(--ts-purple);
+}
+
+.icon-shape-blue {
+	background-color: #EFF6FF;
+	color: var(--ts-blue);
 }
 
 .badge {
 	padding: 0.35rem 0.65rem;
-	border-radius: 20px;
-	font-weight: 500;
-	font-size: 0.8rem;
+	border-radius: 8px;
+	font-weight: 600;
+	font-size: 0.78rem;
 }
 
 .preview-img {
 	max-width: 200px;
 	max-height: 200px;
-	border-radius: 6px;
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+	border-radius: 8px;
+	border: 1px solid var(--ts-border);
 }
 
 .avatar {
@@ -130,8 +228,8 @@ body {
 	height: 40px;
 	border-radius: 50%;
 	object-fit: cover;
-	border: 2px solid white;
-	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+	border: 2px solid #FFFFFF;
+	box-shadow: 0 2px 4px rgba(17, 24, 39, 0.1);
 }
 
 .container-fluid {
@@ -141,13 +239,11 @@ body {
 
 @media (max-width: 768px) {
 	.stat-value {
-		font-size: 1.8rem;
+		font-size: 1.65rem;
 	}
-
 	.stat-label {
-		font-size: 0.8rem;
+		font-size: 0.82rem;
 	}
-
 	.table {
 		font-size: 0.9rem;
 	}

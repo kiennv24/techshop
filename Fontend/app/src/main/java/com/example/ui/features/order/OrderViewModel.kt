@@ -4,10 +4,11 @@ import android.app.Application
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.dto.response.CartItemResponse
 import com.example.data.dto.response.OrderResponse
 import com.example.data.repository.OrderRepository
+import com.example.untils.ApiErrorParser
 import com.example.untils.TokenManager
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class OrderViewModel(
@@ -22,103 +23,121 @@ class OrderViewModel(
     var isLoading = mutableStateOf(false)
     var errorMsg = mutableStateOf<String?>(null)
 
-    var address = mutableStateOf("")
-    var phoneNumber = mutableStateOf("")
-    var paymentMethod = mutableStateOf("COD")
-    var orderStatusMsg = mutableStateOf<String?>(null)
-    var checkoutSuccess = mutableStateOf(false)
-
-    // 🟢 THÊM STATE: Lưu trữ thông tin chi tiết của một đơn hàng cụ thể
     var orderDetail = mutableStateOf<OrderResponse?>(null)
         private set
 
+    private var fetchJob: Job? = null
+
     /**
-     * Lấy danh sách lịch sử đơn hàng của tôi PHÂN LOẠI THEO TAB TRẠNG THÁI
-     * tabIndex: 0 -> "pending", 1 -> "delivered", 2 -> "cancelled"
+     * 4 tab trạng thái chuẩn:
+     * 0 -> pending (Chờ xác nhận)
+     * 1 -> shipping (Đang giao)
+     * 2 -> delivered (Đã giao)
+     * 3 -> cancelled (Đã hủy)
+     * -1 -> all (Tất cả - dùng cho Lịch sử đơn hàng)
      */
     fun fetchOrders(tabIndex: Int) {
         val userId = tokenManager.getUserId()
         if (userId <= 0) {
-            errorMsg.value = "Bạn cần đăng nhập để xem lịch sử mua hàng"
+            errorMsg.value = "Bạn cần đăng nhập để xem đơn hàng"
             return
         }
 
-        // 🟢 CẢI TIẾN: Bộ chặn chống lặp vô hạn gây Skipped Frames (Nghẽn Main Thread)
-        if (isLoading.value) return
-
-        // Ánh xạ vị trí bấm Tab sang chuỗi chữ thường khớp chính xác với MySQL Database Backend
         val status = when (tabIndex) {
             0 -> "pending"
-            1 -> "delivered"
-            2 -> "cancelled"
-            else -> "pending"
+            1 -> "shipping"
+            2 -> "delivered"
+            3 -> "cancelled"
+            else -> "all"
         }
 
-        viewModelScope.launch {
+        fetchJob?.cancel()
+        fetchJob = viewModelScope.launch {
             isLoading.value = true
             errorMsg.value = null
             try {
                 val response = orderRepository.getUserOrders(userId, status)
-
                 if (response.isSuccessful && response.body() != null) {
                     val apiResponse = response.body()!!
-                    if (apiResponse.success == true) {
+                    if (apiResponse.success) {
                         orderList.value = apiResponse.data ?: emptyList()
                     } else {
                         errorMsg.value = apiResponse.message ?: "Không thể tải danh sách đơn hàng"
                     }
                 } else {
-                    errorMsg.value = "Không thể kết nối đến máy chủ cổng mạng"
+                    errorMsg.value = "Không thể kết nối đến máy chủ"
                 }
             } catch (e: Exception) {
-                errorMsg.value = e.localizedMessage ?: "Lỗi kết nối hệ thống"
-                orderList.value = emptyList() // Tránh treo giao diện khi lỗi mạng
+                if (e !is kotlinx.coroutines.CancellationException) {
+                    errorMsg.value = e.localizedMessage ?: "Lỗi kết nối hệ thống"
+                    orderList.value = emptyList()
+                }
             } finally {
                 isLoading.value = false
             }
         }
     }
 
-    /**
-     * 🟢 ĐÃ FIX LỖI: Hàm xử lý tác vụ hủy đơn hàng từ phía Client App
-     */
-    fun cancelOrder(orderId: Long) {
-        isLoading.value = true
-        errorMsg.value = null
-
+    fun cancelOrder(orderId: Long, currentTabIndex: Int? = null, onComplete: ((Boolean) -> Unit)? = null) {
         viewModelScope.launch {
+            isLoading.value = true
+            errorMsg.value = null
             try {
                 val response = orderRepository.updateOrderStatus(orderId, "cancelled")
-
-                if (response.isSuccessful) {
+                if (response.isSuccessful && response.body()?.success == true) {
                     isLoading.value = false
                     loadOrderDetail(orderId)
+                    currentTabIndex?.let { fetchOrders(it) }
+                    onComplete?.invoke(true)
                 } else {
                     isLoading.value = false
-                    errorMsg.value = "Không thể hủy đơn hàng vào lúc này"
+                    errorMsg.value = response.body()?.message
+                        ?: ApiErrorParser.parseError(response, "Không thể hủy đơn hàng vào lúc này")
+                    onComplete?.invoke(false)
                 }
             } catch (e: Exception) {
                 isLoading.value = false
                 errorMsg.value = "Lỗi kết nối: ${e.localizedMessage}"
+                onComplete?.invoke(false)
             }
         }
     }
 
-    /**
-     * 🟢 THÊM HÀM: Tải thông tin chi tiết của một đơn hàng dựa trên ID
-     */
-    fun loadOrderDetail(orderId: Long) {
-        if (isLoading.value) return
+    fun confirmTransfer(orderId: Long, onComplete: ((Boolean, String?) -> Unit)? = null) {
+        viewModelScope.launch {
+            isLoading.value = true
+            errorMsg.value = null
+            try {
+                val response = orderRepository.confirmTransfer(orderId)
+                if (response.isSuccessful && response.body()?.success == true) {
+                    isLoading.value = false
+                    loadOrderDetail(orderId)
+                    onComplete?.invoke(true, response.body()?.message)
+                } else {
+                    isLoading.value = false
+                    val msg = response.body()?.message
+                        ?: ApiErrorParser.parseError(response, "Không thể gửi xác nhận chuyển khoản")
+                    errorMsg.value = msg
+                    onComplete?.invoke(false, msg)
+                }
+            } catch (e: Exception) {
+                isLoading.value = false
+                val msg = "Lỗi kết nối: ${e.localizedMessage}"
+                errorMsg.value = msg
+                onComplete?.invoke(false, msg)
+            }
+        }
+    }
 
+    fun loadOrderDetail(orderId: Long) {
         viewModelScope.launch {
             isLoading.value = true
             errorMsg.value = null
             try {
                 val response = orderRepository.getOrderById(orderId)
-
                 if (response.isSuccessful && response.body() != null) {
                     val apiResponse = response.body()!!
-                    if (apiResponse.success == true) {
+                    if (apiResponse.success) {
                         orderDetail.value = apiResponse.data
                     } else {
                         errorMsg.value = apiResponse.message ?: "Không thể tải chi tiết đơn hàng"
@@ -134,77 +153,11 @@ class OrderViewModel(
         }
     }
 
-    /**
-     * Tiến hành đặt hàng thành công
-     */
-    fun placeOrder(cartItems: List<CartItemResponse>) {
-        val userId = tokenManager.getUserId()
-        if (userId <= 0) {
-            orderStatusMsg.value = "Vui lòng đăng nhập để tiến hành đặt hàng"
-            return
-        }
-        if (address.value.isBlank()) {
-            orderStatusMsg.value = "Vui lòng nhập địa chỉ giao hàng"
-            return
-        }
-        if (phoneNumber.value.isBlank()) {
-            orderStatusMsg.value = "Vui lòng cập nhật số điện thoại tài khoản"
-            return
-        }
-        if (cartItems.isEmpty()) {
-            orderStatusMsg.value = "Giỏ hàng trống, không có sản phẩm để thanh toán"
-            return
-        }
-
-        viewModelScope.launch {
-            isLoading.value = true
-            orderStatusMsg.value = null
-            try {
-                val requestItems = cartItems.map { responseItem ->
-                    com.example.data.dto.request.CartItemRequest(
-                        productId = responseItem.productId,
-                        quantity = responseItem.quantity
-                    )
-                }
-
-                val response = orderRepository.placeOrder(
-                    userId = userId,
-                    shippingAddress = address.value.trim(),
-                    phoneNumber = phoneNumber.value.trim(),
-                    paymentMethod = paymentMethod.value,
-                    cartItems = requestItems
-                )
-
-                if (response.isSuccessful && response.body() != null) {
-                    val apiResponse = response.body()!!
-                    orderStatusMsg.value = apiResponse.message
-
-                    if (apiResponse.success == true) {
-                        checkoutSuccess.value = true
-                    }
-                } else {
-                    orderStatusMsg.value = "Đặt hàng thất bại. Phản hồi mạng không hợp lệ!"
-                }
-            } catch (e: Exception) {
-                orderStatusMsg.value = e.localizedMessage ?: "Đặt hàng thất bại do sự cố mạng"
-            } finally {
-                isLoading.value = false
-            }
-        }
-    }
-
-    // 🟢 THÊM HÀM: Dọn dẹp dữ liệu chi tiết khi người dùng quay lại màn hình trước
     fun clearOrderDetail() {
         orderDetail.value = null
     }
 
-    // 🟢 THÊM HÀM: Xóa bộ nhớ tạm danh sách đơn hàng khi người dùng chuyển Tab
     fun clearOrdersBeforeTabChange() {
         orderList.value = emptyList()
-    }
-
-    fun resetCheckoutState() {
-        checkoutSuccess.value = false
-        orderStatusMsg.value = null
     }
 }

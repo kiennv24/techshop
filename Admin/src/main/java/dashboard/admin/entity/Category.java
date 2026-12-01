@@ -24,6 +24,9 @@ public class Category {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    @Column(name = "icon")
+    private String icon;
+
     // Chặn Jackson quét ngược xuôi vô hạn giữa Danh mục và Sản phẩm khi xuất chuỗi JSON
     @OneToMany(mappedBy = "category")
     @JsonIgnore

@@ -1,12 +1,13 @@
-package com.example.ui.features.cart
+package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,15 +16,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.dto.response.CartItemResponse
-import com.example.ui.theme.BgGrayLight
-import com.example.ui.theme.PurpleMain
-import com.example.ui.theme.TextGrayDark
+import com.example.ui.theme.*
+import com.example.untils.Formatters
 
 @Composable
 fun CartItemRow(
@@ -32,146 +32,188 @@ fun CartItemRow(
     isReadOnly: Boolean = false,
     onQuantityChanged: (Int) -> Unit = {},
     onRemoveClick: () -> Unit = {},
-    onCheckedChange: (Boolean) -> Unit = {}
+    onCheckedChange: (Boolean) -> Unit = {},
+    onProductClick: (() -> Unit)? = null
 ) {
-    // Cô lập trạng thái số lượng tại riêng ô này để tránh hiện tượng giật/load lại cả trang
-    var localQuantity by remember(item.quantity) { mutableStateOf(item.quantity ?: 1) }
+    val maxStock = (item.stock ?: 99).coerceAtLeast(1)
+    var localQuantity by remember(item.productId, item.quantity) { mutableStateOf(item.quantity) }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(AppRadius.Card),
+        color = SurfaceWhite,
+        border = BorderStroke(1.dp, HairlineBorder),
+        shadowElevation = 0.dp
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-
-            // 🗳️ 1. Ô CHECKBOX (Chỉ hiển thị ở chế độ sửa tại Giỏ hàng)
-            if (!isReadOnly) {
-                Checkbox(
-                    checked = isChecked,
-                    onCheckedChange = onCheckedChange,
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = PurpleMain,
-                        uncheckedColor = Color.Gray
+        Column(modifier = Modifier.padding(14.dp)) {
+            if (!item.shopName.isNullOrBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(bottom = 10.dp)
+                ) {
+                    Text(
+                        text = item.shopName,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = InkPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                )
-                Spacer(modifier = Modifier.width(4.dp))
+                }
+                HorizontalDivider(color = HairlineBorder, modifier = Modifier.padding(bottom = 12.dp))
             }
 
-            // 2. Hình ảnh sản phẩm bọc góc bo tròn từ API
-            AsyncImage(
-                model = item.productImage ?: "https://via.placeholder.com/80",
-                contentDescription = null,
-                modifier = Modifier
-                    .size(80.dp)
-                    .clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Crop
-            )
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            // 3. Khu vực hiển thị thông tin Text và Nút bấm
-            Column(
-                modifier = Modifier.weight(1f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = item.productName ?: "Sản phẩm",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = Color.Black
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Giá tiền động tính theo: Đơn giá * Số lượng thay đổi local tại ô
-                val displayPrice = (item.price ?: 0.0) * localQuantity
-                Text(
-                    text = "${String.format("%,.0f", displayPrice)} đ",
-                    fontWeight = FontWeight.Bold,
-                    color = PurpleMain,
-                    fontSize = 14.sp
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // ⚙️ PHÂN TÁCH GIAO DIỆN SỐ LƯỢNG DỰA TRÊN CHẾ ĐỘ READONLY:
-                if (isReadOnly) {
-                    // 🟢 Nếu ở màn hình CHECKOUT: Chỉ hiển thị text tĩnh, không cho bấm sửa
-                    Text(
-                        text = "Số lượng: $localQuantity",
-                        fontSize = 13.sp,
-                        color = Color.Gray,
-                        fontWeight = FontWeight.Medium
+                if (!isReadOnly) {
+                    Checkbox(
+                        checked = isChecked,
+                        onCheckedChange = onCheckedChange,
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = BrandPurple,
+                            uncheckedColor = InkMuted
+                        ),
+                        modifier = Modifier.size(22.dp)
                     )
-                } else {
-                    // 🔴 Nếu ở màn hình GIỎ HÀNG: Hiển thị bộ nút bấm tăng giảm thiết kế liền mạch siêu đẹp
+                    Spacer(modifier = Modifier.width(10.dp))
+                }
+
+                AsyncImage(
+                    model = item.productImage ?: "https://via.placeholder.com/100",
+                    contentDescription = item.productName,
+                    modifier = Modifier
+                        .size(78.dp)
+                        .clip(RoundedCornerShape(AppRadius.Control))
+                        .background(SurfaceMuted)
+                        .let { if (onProductClick != null) it.clickable { onProductClick() } else it },
+                    contentScale = ContentScale.Crop
+                )
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.productName,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp,
+                        lineHeight = 19.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = InkPrimary
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    val unitPrice = item.effectivePrice()
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .border(BorderStroke(1.dp, Color(0xFFE0E0E0)), RoundedCornerShape(8.dp))
-                            .background(Color(0xFFF9F9F9), RoundedCornerShape(8.dp))
-                            .height(30.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        IconButton(
-                            onClick = {
-                                if (localQuantity > 1) {
-                                    localQuantity--
-                                    onQuantityChanged(localQuantity)
-                                } else {
-                                    onRemoveClick()
-                                }
-                            },
-                            modifier = Modifier.width(32.dp).fillMaxHeight()
-                        ) {
-                            // ✅ ĐÃ FIX: Đổi từ "mountaineer" sang "fontWeight" và đổi hiển thị thành dấu trừ "-" chuẩn logic
-                            Text("-", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = Color.DarkGray, textAlign = TextAlign.Center)
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .border(BorderStroke(0.5.dp, Color(0xFFE0E0E0)))
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(text = "$localQuantity", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.Black)
-                        }
-
-                        IconButton(
-                            onClick = {
-                                localQuantity++
-                                onQuantityChanged(localQuantity)
-                            },
-                            modifier = Modifier.width(32.dp).fillMaxHeight()
-                        ) {
-                            // ✅ ĐÃ FIX: Đổi thuộc tính sai "mountaineer" thành "fontWeight" chuẩn cấu trúc Jetpack Compose
-                            Text("+", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = Color.DarkGray, textAlign = TextAlign.Center)
+                        Text(
+                            text = Formatters.formatCurrency(unitPrice),
+                            fontWeight = FontWeight.Bold,
+                            color = BrandPurple,
+                            fontSize = 15.sp
+                        )
+                        if (item.hasDiscount()) {
+                            Text(
+                                text = Formatters.formatCurrency(item.price),
+                                color = InkMuted,
+                                fontSize = 12.sp,
+                                textDecoration = TextDecoration.LineThrough
+                            )
                         }
                     }
-                }
-            }
 
-            // 🗑️ 4. NÚT THÙNG RÁC XÓA (Chỉ hiển thị ở chế độ sửa tại Giỏ hàng)
-            if (!isReadOnly) {
-                IconButton(
-                    onClick = onRemoveClick,
-                    modifier = Modifier.padding(start = 8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete",
-                        tint = Color.Red.copy(alpha = 0.6f),
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isReadOnly) {
+                            Text(
+                                text = "Số lượng: $localQuantity",
+                                fontSize = 13.sp,
+                                color = InkSecondary,
+                                fontWeight = FontWeight.Medium
+                            )
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .border(1.dp, HairlineStrong, RoundedCornerShape(AppRadius.Control))
+                                    .height(32.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(32.dp)
+                                        .fillMaxHeight()
+                                        .clickable {
+                                            if (localQuantity > 1) {
+                                                localQuantity--
+                                                onQuantityChanged(localQuantity)
+                                            } else {
+                                                onRemoveClick()
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("−", fontWeight = FontWeight.Medium, fontSize = 16.sp, color = InkPrimary)
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .border(0.5.dp, HairlineBorder)
+                                        .padding(horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "$localQuantity",
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        color = InkPrimary
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .width(32.dp)
+                                        .fillMaxHeight()
+                                        .clickable(enabled = localQuantity < maxStock) {
+                                            if (localQuantity < maxStock) {
+                                                localQuantity++
+                                                onQuantityChanged(localQuantity)
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "+",
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 15.sp,
+                                        color = if (localQuantity < maxStock) InkPrimary else Color.LightGray
+                                    )
+                                }
+                            }
+
+                            IconButton(
+                                onClick = onRemoveClick,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = "Xóa sản phẩm",
+                                    tint = InkMuted,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

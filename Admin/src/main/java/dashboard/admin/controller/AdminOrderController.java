@@ -1,9 +1,13 @@
 package dashboard.admin.controller;
 
 import dashboard.admin.entity.Order;
+import dashboard.admin.entity.OrderItem;
+import dashboard.admin.entity.Product;
 import dashboard.admin.repository.OrderRepository;
+import dashboard.admin.repository.ProductRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,9 +18,15 @@ public class AdminOrderController {
     @Autowired
     private OrderRepository orderRepository;
 
+    @Autowired
+    private ProductRepository productRepository;
+
     @GetMapping
     public String list(Model model) {
-        model.addAttribute("orders", orderRepository.findAll());
+        var orders = orderRepository.findAll().stream()
+                .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
+                .toList();
+        model.addAttribute("orders", orders);
         return "admin/orders";
     }
 
@@ -30,46 +40,72 @@ public class AdminOrderController {
         return "admin/order-detail"; 
     }
 
-    @GetMapping("/{id}/edit")
-    public String edit(@PathVariable Long id, Model model) {
-        model.addAttribute("order", orderRepository.findById(id).orElse(new Order()));
-        return "admin/order-form";
-    }
-
-    @PostMapping("/save")
-    public String save(@ModelAttribute Order order) {
-        // LƯU Ý: Vì form chỉnh sửa chỉ gửi lên trạng thái, địa chỉ, sđt... 
-        // Nên để tránh việc Hibernate ghi đè làm mất thông tin ngày tạo (createdAt) hoặc thông tin khách hàng (user),
-        // Chúng ta nên lấy thực thể cũ trong DB ra để cập nhật các trường thay đổi thay vì save đè trực tiếp.
-        if (order.getId() != null) {
-            Order existingOrder = orderRepository.findById(order.getId()).orElse(null);
-            if (existingOrder != null) {
-                existingOrder.setStatus(order.getStatus());
-                existingOrder.setShippingAddress(order.getShippingAddress());
-                existingOrder.setPhoneNumber(order.getPhoneNumber());
-                orderRepository.save(existingOrder);
-                return "redirect:/admin/orders";
-            }
-        }
-        
-        orderRepository.save(order);
-        return "redirect:/admin/orders";
-    }
-
     // ĐÃ THÊM: Hàm xử lý thay đổi trạng thái nhanh trực tiếp từ ô select-option của trang order-detail.html
     @PostMapping("/{id}/update-status")
+    @Transactional
     public String updateStatus(@PathVariable Long id, @RequestParam("status") String status) {
         Order order = orderRepository.findById(id).orElse(null);
         if (order != null) {
-            order.setStatus(status);
+            applyOrderStatusChange(order, status);
             orderRepository.save(order);
         }
         return "redirect:/admin/orders/" + id; // Cập nhật xong tự động quay lại chính trang chi tiết đơn hàng đó
     }
 
-    @PostMapping("/{id}/delete")
-    public String delete(@PathVariable Long id) {
-        orderRepository.deleteById(id);
-        return "redirect:/admin/orders";
+    @PostMapping("/{id}/confirm-payment")
+    @Transactional
+    public String confirmPayment(@PathVariable Long id) {
+        Order order = orderRepository.findById(id).orElse(null);
+        if (order != null && !"cancelled".equalsIgnoreCase(order.getStatus())) {
+            order.setPaymentStatus("PAID");
+            if ("pending".equalsIgnoreCase(order.getStatus())) {
+                order.setStatus("confirmed");
+            }
+            orderRepository.save(order);
+        }
+        return "redirect:/admin/orders/" + id;
+    }
+
+    private void applyOrderStatusChange(Order order, String newStatus) {
+        if (newStatus == null || newStatus.isBlank()) {
+            return;
+        }
+        String oldStatus = order.getStatus() == null ? "pending" : order.getStatus().trim().toLowerCase();
+        String normalizedNew = newStatus.trim().toLowerCase();
+
+        if (!oldStatus.equals(normalizedNew) && order.getOrderItems() != null) {
+            if ("cancelled".equals(normalizedNew) && !"cancelled".equals(oldStatus)) {
+                adjustProductCounters(order, true, false);
+            } else if ("cancelled".equals(oldStatus) && !"cancelled".equals(normalizedNew)) {
+                adjustProductCounters(order, false, false);
+            }
+
+            if ("delivered".equals(normalizedNew) && !"delivered".equals(oldStatus)) {
+                adjustProductCounters(order, false, true);
+                if ("COD".equalsIgnoreCase(order.getPaymentMethod())) {
+                    order.setPaymentStatus("PAID");
+                }
+            }
+        }
+        order.setStatus(normalizedNew);
+    }
+
+    private void adjustProductCounters(Order order, boolean restoreStock, boolean incrementSold) {
+        for (OrderItem item : order.getOrderItems()) {
+            Product product = item.getProduct();
+            int qty = item.getQuantity() != null ? item.getQuantity() : 0;
+            if (product == null || qty <= 0) {
+                continue;
+            }
+            if (incrementSold) {
+                int currentSold = product.getSold() != null ? product.getSold() : 0;
+                product.setSold(currentSold + qty);
+            } else {
+                int currentStock = product.getStock() != null ? product.getStock() : 0;
+                int updatedStock = restoreStock ? currentStock + qty : Math.max(0, currentStock - qty);
+                product.setStock(updatedStock);
+            }
+            productRepository.save(product);
+        }
     }
 }

@@ -1,6 +1,5 @@
 package com.example.data.remote
 
-import com.example.data.dto.*
 import com.example.data.dto.request.LoginRequest
 import com.example.data.dto.request.RegisterRequest
 import com.example.data.dto.request.UpdateProfileRequest
@@ -14,6 +13,7 @@ import com.example.data.dto.response.PaginatedProductResponse
 import com.example.data.dto.response.ProductResponse
 import com.example.data.dto.response.ReviewResponse
 import com.example.data.dto.response.UserResponse
+import com.example.data.dto.response.VoucherResponse
 import retrofit2.Response // ✅ Chắc chắn có import này để bọc phản hồi mạng
 import retrofit2.http.*
 
@@ -29,7 +29,14 @@ interface ApiService {
     // --- PRODUCTS ---
 
     @GET("api/v1/products")
-    suspend fun getProducts(): Response<ApiResponse<PaginatedProductResponse>>
+    suspend fun getProducts(
+        @Query("page") page: Int = 0,
+        @Query("size") size: Int = 40,
+        @Query("categoryId") categoryId: Long? = null,
+        @Query("keyword") keyword: String? = null,
+        @Query("discountedOnly") discountedOnly: Boolean = false,
+        @Query("sort") sort: String = "popular"
+    ): Response<ApiResponse<PaginatedProductResponse>>
 
     @GET("api/v1/products/{id}")
     suspend fun getProductDetail(
@@ -45,12 +52,6 @@ interface ApiService {
     //  (CATEGORIES)
     @GET("api/v1/categories")
     suspend fun getAllCategories(): Response<ApiResponse<List<CategoryResponse>>>
-
-
-    @GET("api/v1/products/category/{categoryId}")
-    suspend fun getProductsByCategoryId(
-        @Path("categoryId") categoryId: Long
-    ): Response<ApiResponse<PaginatedProductResponse>>
 
     // --- CART ---
     @GET("api/v1/cart/{userId}")
@@ -101,8 +102,10 @@ interface ApiService {
         @Query("status") status: String
     ): Response<ApiResponse<Void>>
 
-    @GET("api/v1/orders/user/{userId}")
-    suspend fun getMyOrders(@Path("userId") userId: Long): Response<ApiResponse<List<OrderResponse>>>
+    @PUT("api/orders/{id}/confirm-transfer")
+    suspend fun confirmTransfer(
+        @Path("id") orderId: Long
+    ): Response<ApiResponse<Void>>
 
     // --- REVIEWS ---
     @GET("api/reviews/product/{productId}")
@@ -137,4 +140,30 @@ interface ApiService {
     suspend fun markNotificationAsRead(
         @Path("id") notificationId: Long
     ): Response<ApiResponse<Void>>
+
+    @PUT("api/v1/notifications/user/{userId}/read-all")
+    suspend fun markAllNotificationsAsRead(
+        @Path("userId") userId: Long
+    ): Response<ApiResponse<Void>>
+
+    // --- FAVORITES ---
+    @GET("api/v1/favorites/user/{userId}")
+    suspend fun getUserFavorites(
+        @Path("userId") userId: Long
+    ): Response<ApiResponse<List<ProductResponse>>>
+
+    @GET("api/v1/favorites/user/{userId}/ids")
+    suspend fun getUserFavoriteIds(
+        @Path("userId") userId: Long
+    ): Response<ApiResponse<List<Long>>>
+
+    @POST("api/v1/favorites/toggle")
+    suspend fun toggleFavorite(
+        @Query("userId") userId: Long,
+        @Query("productId") productId: Long
+    ): Response<ApiResponse<Boolean>>
+
+    // --- VOUCHERS ---
+    @GET("api/v1/vouchers")
+    suspend fun getActiveVouchers(): Response<ApiResponse<List<VoucherResponse>>>
 }

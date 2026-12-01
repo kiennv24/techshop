@@ -33,16 +33,31 @@
                         <p><strong>Trạng thái:</strong> 
                             <form th:action="@{'/admin/orders/' + ${order.id} + '/update-status'}" method="post" style="display:inline">
                                 <select name="status" class="form-select" onchange="this.form.submit()">
-                                    <option value="pending" th:selected="${order.status == 'pending'}">Chưa xử lý</option>
-                                    <option value="confirmed" th:selected="${order.status == 'confirmed'}">Đã xác nhận</option>
-                                    <option value="shipping" th:selected="${order.status == 'shipping'}">Đang giao</option>
-                                    <option value="delivered" th:selected="${order.status == 'delivered'}">Đã giao</option>
-                                    <option value="cancelled" th:selected="${order.status == 'cancelled'}">Đã hủy</option>
+                                    <option value="pending" th:selected="${#strings.equalsIgnoreCase(order.status, 'pending')}">Chờ xác nhận</option>
+                                    <option value="confirmed" th:selected="${#strings.equalsIgnoreCase(order.status, 'confirmed')}">Đã xác nhận</option>
+                                    <option value="shipping" th:selected="${#strings.equalsIgnoreCase(order.status, 'shipping')}">Đang giao</option>
+                                    <option value="delivered" th:selected="${#strings.equalsIgnoreCase(order.status, 'delivered')}">Đã giao</option>
+                                    <option value="cancelled" th:selected="${#strings.equalsIgnoreCase(order.status, 'cancelled')}">Đã hủy</option>
                                 </select>
                             </form>
                         </p>
                         <p><strong>Tổng tiền:</strong> <span th:text="${#numbers.formatDecimal(order.totalPrice, 0, 'COMMA', 0, 'POINT')}"></span> đ</p>
-                        <p><strong>Phương thức thanh toán:</strong> <span th:text="${order.paymentMethod}"></span></p>
+                        <p><strong>Phương thức thanh toán:</strong> <span th:text="${order.paymentMethod != null ? order.paymentMethod : 'COD'}"></span></p>
+                        <p>
+                            <strong>Trạng thái thanh toán:</strong>
+                            <span class="badge ms-1"
+                                  th:classappend="${#strings.equalsIgnoreCase(order.paymentStatus, 'PAID') ? 'bg-success' : (#strings.equalsIgnoreCase(order.paymentStatus, 'PENDING_CONFIRM') ? 'bg-warning text-dark' : 'bg-secondary')}"
+                                  th:text="${#strings.equalsIgnoreCase(order.paymentStatus, 'PAID') ? 'Đã thanh toán' : (#strings.equalsIgnoreCase(order.paymentStatus, 'PENDING_CONFIRM') ? 'Khách đã báo chuyển khoản - Chờ xác nhận' : 'Chưa thanh toán')}"></span>
+                        </p>
+                        <form th:if="${order.paymentMethod != null and !#strings.equalsIgnoreCase(order.paymentMethod, 'COD') and !#strings.equalsIgnoreCase(order.paymentStatus, 'PAID') and !#strings.equalsIgnoreCase(order.status, 'cancelled')}"
+                              th:action="@{'/admin/orders/' + ${order.id} + '/confirm-payment'}"
+                              method="post"
+                              class="mt-2"
+                              onsubmit="return confirm('Xác nhận đã nhận đủ tiền chuyển khoản VietQR cho đơn hàng này?');">
+                            <button type="submit" class="btn btn-success btn-sm fw-semibold">
+                                ✔ Xác nhận đã thu tiền
+                            </button>
+                        </form>
                     </div>
                 </div>
             </div>

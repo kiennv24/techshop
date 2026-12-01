@@ -1,6 +1,7 @@
 package com.example.ui.features.order
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,28 +9,30 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.ConfirmationNumber
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
+import com.example.data.dto.request.CartItemRequest
+import com.example.data.dto.response.VoucherResponse
 import com.example.data.remote.RetrofitClient
 import com.example.data.repository.OrderRepository
 import com.example.data.repository.ProfileRepository
+import com.example.ui.components.CartItemRow
 import com.example.ui.features.cart.CartViewModel
-import com.example.ui.features.cart.CartItemRow // Gọi component dùng chung
-import com.example.ui.theme.BgGrayLight
-import com.example.ui.theme.PurpleLightBg
-import com.example.ui.theme.PurpleMain
-import com.example.ui.theme.TextGrayDark
+import com.example.ui.theme.*
+import com.example.untils.ApiErrorParser
+import com.example.untils.Formatters
 import com.example.untils.TokenManager
 import kotlinx.coroutines.launch
 
@@ -42,332 +45,524 @@ fun CheckoutScreen(
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val tokenManager = remember { TokenManager(context) }
-    val orderRepository = remember { OrderRepository(RetrofitClient.getApiService(context)) }
-    val profileRepository = remember { ProfileRepository(RetrofitClient.getApiService(context)) }
+    val apiService = remember { RetrofitClient.getApiService(context) }
+    val orderRepository = remember { OrderRepository(apiService) }
+    val profileRepository = remember { ProfileRepository(apiService) }
 
-    // Nhận diện chế độ "Mua ngay" hay mua từ Giỏ hàng
-    val isBuyNowMode = cartViewModel.buyNowItem.value != null
+    val buyNowItem by cartViewModel.buyNowItem
+    val isBuyNowMode = buyNowItem != null
 
-    // Đồng bộ nguồn danh sách hiển thị
-    val cartItems = if (isBuyNowMode) {
-        remember(cartViewModel.buyNowItem.value) {
-            listOfNotNull(cartViewModel.buyNowItem.value)
-        }
+    val checkoutItems = if (isBuyNowMode) {
+        listOfNotNull(buyNowItem)
     } else {
-        cartViewModel.cartItems.value
+        cartViewModel.getSelectedCartItems()
     }
 
+    var receiverName by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var phoneNumber by remember { mutableStateOf("") }
     var paymentMethod by remember { mutableStateOf("COD") }
+    var orderNote by remember { mutableStateOf("") }
+
+    var vouchers by remember { mutableStateOf<List<VoucherResponse>>(emptyList()) }
+    var selectedVoucher by remember { mutableStateOf<VoucherResponse?>(null) }
+
+    var showEditAddressDialog by remember { mutableStateOf(false) }
+    var showVoucherDialog by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
-    var orderStatusMsg by remember { mutableStateOf<String?>(null) }
     var isFetchingAddress by remember { mutableStateOf(false) }
+    var orderErrorMsg by remember { mutableStateOf<String?>(null) }
 
-    // Tính toán số tiền tự động (Sẽ tự động chạy lại khi cartItems thay đổi số lượng trên RAM)
-    val subtotal = cartItems.sumOf { (it.price ?: 0.0) * (it.quantity ?: 1) }
-    val deliveryFee = if (subtotal > 0) 30000.0 else 0.0
-    val totalAmount = subtotal + deliveryFee
+    val subtotal = checkoutItems.sumOf { it.effectivePrice() * it.quantity }
+    val baseDeliveryFee = if (subtotal > 0) 30000.0 else 0.0
+    val isFreeship = selectedVoucher?.discountType?.equals("FREESHIP", ignoreCase = true) == true
+    val shippingFee = if (isFreeship) 0.0 else baseDeliveryFee
+    val voucherDiscount = remember(subtotal, selectedVoucher) {
+        val v = selectedVoucher ?: return@remember 0.0
+        if (v.discountType.equals("FREESHIP", ignoreCase = true)) 0.0 else v.calculateDiscount(subtotal)
+    }
+    val totalAmount = (subtotal - voucherDiscount).coerceAtLeast(0.0) + shippingFee
 
-    // Nạp dữ liệu mặc định từ tài khoản người dùng
     LaunchedEffect(Unit) {
-        if (!isBuyNowMode) {
-            cartViewModel.loadCart()
-        }
-
         val userId = tokenManager.getUserId()
         if (userId > 0) {
             isFetchingAddress = true
             try {
                 val response = profileRepository.getUserProfile(userId)
-                if (response.isSuccessful && response.body() != null) {
-                    val apiResponse = response.body()!!
-                    if (apiResponse.success == true && apiResponse.data != null) {
-                        val userAddress = apiResponse.data.address
-                        if (!userAddress.isNullOrBlank()) {
-                            address = userAddress
-                        }
-
-                        val userPhone = apiResponse.data.phone
-                        if (!userPhone.isNullOrBlank()) {
-                            phoneNumber = userPhone
-                        }
+                if (response.isSuccessful && response.body()?.success == true) {
+                    val user = response.body()?.data
+                    if (user != null) {
+                        receiverName = user.name
+                        address = user.address ?: ""
+                        phoneNumber = user.phone ?: ""
                     }
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
+            } catch (_: Exception) {
             } finally {
                 isFetchingAddress = false
             }
         }
+
+        try {
+            val vRes = apiService.getActiveVouchers()
+            if (vRes.isSuccessful && vRes.body()?.success == true) {
+                vouchers = vRes.body()?.data ?: emptyList()
+            }
+        } catch (_: Exception) {
+        }
     }
 
     Scaffold(
-        containerColor = Color.White,
+        containerColor = CanvasBg,
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text("Thanh Toán", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        if (isBuyNowMode) {
-                            cartViewModel.clearBuyNowItem()
+            Column {
+                TopAppBar(
+                    title = { Text("Thanh toán", fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = InkPrimary) },
+                    navigationIcon = {
+                        IconButton(onClick = {
+                            if (isBuyNowMode) cartViewModel.clearBuyNowItem()
+                            navController.popBackStack()
+                        }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại", tint = InkPrimary)
                         }
-                        navController.popBackStack()
-                    }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.Black)
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = SurfaceWhite)
+                )
+                HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+            }
+        },
+        bottomBar = {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shadowElevation = 0.dp,
+                color = SurfaceWhite
+            ) {
+                Column(modifier = Modifier.navigationBarsPadding()) {
+                    HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text("Tổng thanh toán", fontSize = 12.sp, color = InkMuted)
+                            Text(
+                                text = Formatters.formatCurrency(totalAmount),
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = BrandPurple
+                            )
+                        }
+
+                        Button(
+                            onClick = {
+                                if (address.trim().isEmpty()) {
+                                    Toast.makeText(context, "Vui lòng nhập địa chỉ giao hàng", Toast.LENGTH_SHORT).show()
+                                    showEditAddressDialog = true
+                                    return@Button
+                                }
+                                if (phoneNumber.trim().isEmpty()) {
+                                    Toast.makeText(context, "Vui lòng nhập số điện thoại", Toast.LENGTH_SHORT).show()
+                                    showEditAddressDialog = true
+                                    return@Button
+                                }
+                                if (checkoutItems.isEmpty()) {
+                                    Toast.makeText(context, "Không có sản phẩm để thanh toán", Toast.LENGTH_SHORT).show()
+                                    return@Button
+                                }
+
+                                coroutineScope.launch {
+                                    isSaving = true
+                                    orderErrorMsg = null
+                                    try {
+                                        val userId = tokenManager.getUserId()
+                                        if (userId <= 0) {
+                                            Toast.makeText(context, "Vui lòng đăng nhập lại", Toast.LENGTH_SHORT).show()
+                                            return@launch
+                                        }
+                                        val reqItems = checkoutItems.map {
+                                            CartItemRequest(productId = it.productId, quantity = it.quantity)
+                                        }
+                                        val res = orderRepository.placeOrder(
+                                            userId = userId,
+                                            shippingAddress = address.trim(),
+                                            phoneNumber = phoneNumber.trim(),
+                                            paymentMethod = paymentMethod,
+                                            cartItems = reqItems,
+                                            voucherCode = selectedVoucher?.code,
+                                            note = orderNote.trim().ifBlank { null }
+                                        )
+                                        if (res.isSuccessful && res.body()?.success == true) {
+                                            val createdOrder = res.body()?.data
+                                            Toast.makeText(context, "Đặt hàng thành công", Toast.LENGTH_LONG).show()
+                                            if (isBuyNowMode) {
+                                                cartViewModel.clearBuyNowItem()
+                                            } else {
+                                                cartViewModel.loadCart()
+                                            }
+                                            if (paymentMethod == "VIETQR" && createdOrder != null) {
+                                                navController.navigate("order_detail/${createdOrder.id}") {
+                                                    popUpTo("home")
+                                                }
+                                            } else {
+                                                navController.navigate("ordermanagement?tab=0") {
+                                                    popUpTo("home")
+                                                }
+                                            }
+                                        } else {
+                                            orderErrorMsg = res.body()?.message
+                                                ?: ApiErrorParser.parseError(res, "Đặt hàng thất bại (${res.code()})")
+                                        }
+                                    } catch (e: Exception) {
+                                        orderErrorMsg = "Lỗi kết nối: ${e.localizedMessage}"
+                                    } finally {
+                                        isSaving = false
+                                    }
+                                }
+                            },
+                            enabled = !isSaving,
+                            shape = RoundedCornerShape(AppRadius.Control),
+                            colors = ButtonDefaults.buttonColors(containerColor = BrandPurple),
+                            modifier = Modifier.height(48.dp),
+                            contentPadding = PaddingValues(horizontal = 24.dp)
+                        ) {
+                            if (isSaving) {
+                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("Đặt hàng", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Color.White)
+                            }
+                        }
                     }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.White)
-            )
+                }
+            }
         }
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(Brush.verticalGradient(colors = listOf(Color.White, PurpleLightBg.copy(alpha = 0.3f))))
-                .padding(horizontal = 20.dp)
-                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-            // ==================== PHẦN 1: THÔNG TIN NHẬN HÀNG ====================
-            Text("Thông tin nhận hàng", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Spacer(modifier = Modifier.height(10.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = BgGrayLight)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showEditAddressDialog = true },
+                shape = RoundedCornerShape(AppRadius.Card),
+                color = SurfaceWhite,
+                border = BorderStroke(1.dp, HairlineBorder)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Home, contentDescription = null, tint = PurpleMain, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = BrandPurple, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Thông tin mặc định của tài khoản", fontSize = 14.sp, color = TextGrayDark, fontWeight = FontWeight.Medium)
+                            Text("Địa chỉ nhận hàng", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = InkPrimary)
                         }
                         if (isFetchingAddress) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = PurpleMain)
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = BrandPurple)
+                        } else {
+                            Text("Thay đổi", fontSize = 13.sp, color = BrandPurple, fontWeight = FontWeight.Medium)
                         }
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    if (address.trim().isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (address.isNotBlank()) {
                         Text(
-                            text = "Địa chỉ: $address",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.Black,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Số điện thoại: ${if(phoneNumber.isNotBlank()) phoneNumber else "Chưa cập nhật"}",
+                            text = "${receiverName.ifBlank { "Người nhận" }} · ${phoneNumber.ifBlank { "Chưa có SĐT" }}",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
-                            color = Color.DarkGray,
-                            modifier = Modifier.padding(horizontal = 4.dp)
+                            color = InkPrimary
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(text = address, fontSize = 14.sp, color = InkSecondary, lineHeight = 20.sp)
                     } else if (!isFetchingAddress) {
                         Text(
-                            text = "Tài khoản của bạn chưa cập nhật địa chỉ và số điện thoại nhận hàng. Vui lòng thiết lập thông tin trong trang cá nhân!",
+                            text = "Chưa có địa chỉ giao hàng. Nhấn để thêm.",
                             fontSize = 14.sp,
-                            color = Color.Red.copy(alpha = 0.8f),
-                            lineHeight = 20.sp,
-                            modifier = Modifier.padding(horizontal = 4.dp)
+                            color = StatusErrorText
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // ==================== PHẦN 2: DANH SÁCH SẢN PHẨM PHẢN HỒI ĐỘNG ====================
-            Text("Sản phẩm đơn hàng", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                cartItems.forEach { item ->
-                    CartItemRow(
-                        item = item,
-                        isReadOnly = false,
-                        isChecked = true,
-                        onQuantityChanged = { newQty ->
-                            if (isBuyNowMode) {
-                                cartViewModel.setBuyNowItem(item.productId, item.productName, item.productImage, item.price)
-                                cartViewModel.buyNowItem.value = cartViewModel.buyNowItem.value?.copy(quantity = newQty)
-                            } else {
-                                // ✅ ĐÃ FIX: Sửa đổi từ viewModel sang cartViewModel
-                                cartViewModel.updateQuantity(item.productId, newQty)
-                            }
-                        },
-                        onRemoveClick = {
-                            if (!isBuyNowMode) {
-                                // ✅ ĐÃ FIX: Sửa đổi từ viewModel sang cartViewModel
-                                cartViewModel.removeItem(item.productId)
-                            } else {
-                                cartViewModel.clearBuyNowItem()
-                                navController.popBackStack()
-                            }
-                        }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // ==================== PHẦN 3: PHƯƠNG THỨC THANH TOÁN ====================
-            Text("Phương thức thanh toán", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Spacer(modifier = Modifier.height(10.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = BgGrayLight)
-            ) {
-                Column(modifier = Modifier.padding(6.dp)) {
-                    PaymentOptionRow(
-                        title = "Thanh toán khi nhận hàng (COD)",
-                        isSelected = paymentMethod == "COD",
-                        onClick = { paymentMethod = "COD" }
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp), thickness = 0.5.dp)
-                    PaymentOptionRow(
-                        title = "Thẻ tín dụng / Chuyển khoản",
-                        isSelected = paymentMethod == "CARD",
-                        onClick = { paymentMethod = "CARD" }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // ==================== PHẦN 4: TÓM TẮT THANH TOÁN ====================
-            Text("Tóm tắt thanh toán", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Spacer(modifier = Modifier.height(10.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = BgGrayLight)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Tiền hàng (Subtotal)", color = TextGrayDark, fontSize = 14.sp)
-                        Text("${String.format("%,.0f", subtotal)} đ", fontSize = 14.sp)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Phí vận chuyển (Delivery)", color = TextGrayDark, fontSize = 14.sp)
-                        Text("${String.format("%,.0f", deliveryFee)} đ", fontSize = 14.sp)
-                    }
-                    HorizontalDivider(thickness = 0.5.dp, color = Color.LightGray.copy(alpha = 0.6f))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Tổng thanh toán (Total)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("${String.format("%,.0f", totalAmount)} đ", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = PurpleMain)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(30.dp))
-
-            // ==================== PHẦN 5: NÚT XÁC NHẬN ĐẶT HÀNG ====================
-            if (isSaving) {
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = PurpleMain)
-                }
-            } else {
-                Button(
-                    onClick = {
-                        if (address.trim().isEmpty()) {
-                            Toast.makeText(context, "Vui lòng cập nhật địa chỉ giao hàng cụ thể!", Toast.LENGTH_SHORT).show()
-                            return@Button
-                        }
-
-                        if (phoneNumber.trim().isEmpty()) {
-                            Toast.makeText(context, "Vui lòng bổ sung số điện thoại tài khoản trước khi đặt hàng!", Toast.LENGTH_SHORT).show()
-                            return@Button
-                        }
-
-                        if (cartItems.isEmpty()) {
-                            Toast.makeText(context, "Đơn hàng trống, không có sản phẩm để thanh toán!", Toast.LENGTH_SHORT).show()
-                            return@Button
-                        }
-
-                        coroutineScope.launch {
-                            isSaving = true
-                            orderStatusMsg = null
-                            try {
-                                val userId = tokenManager.getUserId()
-                                if (userId <= 0) {
-                                    Toast.makeText(context, "Vui lòng đăng nhập để tiếp tục!", Toast.LENGTH_SHORT).show()
-                                    return@launch
-                                }
-
-                                val requestItems = cartItems.map { responseItem ->
-                                    com.example.data.dto.request.CartItemRequest(
-                                        productId = responseItem.productId,
-                                        quantity = responseItem.quantity
-                                    )
-                                }
-
-                                val response = orderRepository.placeOrder(
-                                    userId = userId,
-                                    shippingAddress = address.trim(),
-                                    phoneNumber = phoneNumber.trim(),
-                                    paymentMethod = paymentMethod,
-                                    cartItems = requestItems
-                                )
-
-                                if (response.isSuccessful && response.body() != null) {
-                                    val apiResponse = response.body()!!
-
-                                    if (apiResponse.success == true) {
-                                        Toast.makeText(context, "🎉 Đặt hàng thành công!", Toast.LENGTH_LONG).show()
-
-                                        if (isBuyNowMode) {
-                                            cartViewModel.clearBuyNowItem()
-                                        } else {
-                                            cartViewModel.loadCart()
-                                        }
-
-                                        navController.navigate("home") {
-                                            popUpTo("home") { inclusive = true }
-                                        }
-                                    } else {
-                                        orderStatusMsg = "Lỗi hệ thống: ${apiResponse.message}"
-                                    }
-                                } else {
-                                    orderStatusMsg = "Hệ thống máy chủ gặp sự cố phản hồi! (Mã: ${response.code()})"
-                                }
-                            } catch (e: Exception) {
-                                orderStatusMsg = "Lỗi kết nối mạng: ${e.localizedMessage}"
-                            } finally {
-                                isSaving = false
-                            }
+            checkoutItems.forEach { item ->
+                CartItemRow(
+                    item = item,
+                    isReadOnly = !isBuyNowMode,
+                    isChecked = true,
+                    onQuantityChanged = { newQty ->
+                        if (isBuyNowMode) {
+                            cartViewModel.setBuyNowItem(
+                                productId = item.productId,
+                                productName = item.productName,
+                                productImage = item.productImage,
+                                price = item.price,
+                                discount = item.discount,
+                                stock = item.stock,
+                                shopName = item.shopName,
+                                quantity = newQty
+                            )
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = PurpleMain)
-                ) {
-                    Icon(Icons.Default.ShoppingCart, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text("XÁC NHẬN ĐẶT HÀNG", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = Color.White)
+                    onRemoveClick = {
+                        cartViewModel.clearBuyNowItem()
+                        navController.popBackStack()
+                    }
+                )
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(AppRadius.Card),
+                color = SurfaceWhite,
+                border = BorderStroke(1.dp, HairlineBorder)
+            ) {
+                Column {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Ghi chú đơn hàng", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = InkSecondary)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = orderNote,
+                            onValueChange = { orderNote = it },
+                            placeholder = { Text("Lời nhắn cho cửa hàng (nếu có)", fontSize = 14.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(AppRadius.Control),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = BrandPurple,
+                                unfocusedBorderColor = HairlineBorder
+                            )
+                        )
+                    }
+                    HorizontalDivider(color = HairlineBorder)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showVoucherDialog = true }
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.ConfirmationNumber, contentDescription = null, tint = BrandPurple, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("Mã giảm giá (Voucher)", fontWeight = FontWeight.Medium, fontSize = 14.sp, color = InkPrimary)
+                        }
+                        if (selectedVoucher != null) {
+                            Box(
+                                modifier = Modifier
+                                    .background(BrandPurpleLight, RoundedCornerShape(AppRadius.Badge))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(selectedVoucher!!.code, color = BrandPurple, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        } else {
+                            Text("Chọn mã (${vouchers.size})", fontSize = 13.sp, color = BrandPurple, fontWeight = FontWeight.Medium)
+                        }
+                    }
                 }
             }
 
-            orderStatusMsg?.let { msg ->
-                Spacer(modifier = Modifier.height(16.dp))
-                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = PurpleLightBg)) {
-                    Text(text = msg, modifier = Modifier.padding(16.dp), color = PurpleMain, fontWeight = FontWeight.Medium)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(AppRadius.Card),
+                color = SurfaceWhite,
+                border = BorderStroke(1.dp, HairlineBorder)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Phương thức thanh toán", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = InkPrimary)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    PaymentOptionRow("Thanh toán khi nhận hàng (COD)", paymentMethod == "COD") { paymentMethod = "COD" }
+                    HorizontalDivider(color = HairlineBorder)
+                    PaymentOptionRow("Chuyển khoản ngân hàng (VietQR động)", paymentMethod == "VIETQR") { paymentMethod = "VIETQR" }
+                    if (paymentMethod == "VIETQR") {
+                        Text(
+                            text = "Mã QR VietQR kèm đúng số tiền và nội dung theo mã đơn sẽ được tạo ngay sau khi đặt hàng.",
+                            fontSize = 12.sp,
+                            color = BrandBlue,
+                            modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp)
+                        )
+                    }
                 }
             }
-            Spacer(modifier = Modifier.height(24.dp))
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(AppRadius.Card),
+                color = SurfaceWhite,
+                border = BorderStroke(1.dp, HairlineBorder)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Chi tiết thanh toán", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = InkPrimary)
+                    SummaryRow("Tổng tiền hàng", Formatters.formatCurrency(subtotal))
+                    SummaryRow("Phí vận chuyển", Formatters.formatCurrency(baseDeliveryFee))
+                    if (isFreeship) {
+                        SummaryRow("Miễn phí vận chuyển", "-${Formatters.formatCurrency(baseDeliveryFee)}", StatusSuccessText)
+                    }
+                    if (voucherDiscount > 0) {
+                        SummaryRow("Giảm giá voucher (${selectedVoucher?.code})", "-${Formatters.formatCurrency(voucherDiscount)}", BrandPurple)
+                    }
+                    HorizontalDivider(color = HairlineBorder, modifier = Modifier.padding(vertical = 4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Tổng thanh toán", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = InkPrimary)
+                        Text(Formatters.formatCurrency(totalAmount), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = BrandPurple)
+                    }
+                }
+            }
+
+            orderErrorMsg?.let { msg ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = StatusErrorBg,
+                    shape = RoundedCornerShape(AppRadius.Control)
+                ) {
+                    Text(text = msg, color = StatusErrorText, modifier = Modifier.padding(14.dp), fontSize = 14.sp)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    if (showEditAddressDialog) {
+        var tempPhone by remember(phoneNumber) { mutableStateOf(phoneNumber) }
+        var tempAddress by remember(address) { mutableStateOf(address) }
+
+        AlertDialog(
+            onDismissRequest = { showEditAddressDialog = false },
+            containerColor = SurfaceWhite,
+            title = { Text("Cập nhật địa chỉ nhận hàng", fontWeight = FontWeight.SemiBold, fontSize = 17.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = tempPhone,
+                        onValueChange = { tempPhone = it },
+                        label = { Text("Số điện thoại") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(AppRadius.Control),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = BrandPurple)
+                    )
+                    OutlinedTextField(
+                        value = tempAddress,
+                        onValueChange = { tempAddress = it },
+                        label = { Text("Địa chỉ giao hàng") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(AppRadius.Control),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = BrandPurple)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        phoneNumber = tempPhone.trim()
+                        address = tempAddress.trim()
+                        showEditAddressDialog = false
+                    },
+                    shape = RoundedCornerShape(AppRadius.Control),
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandPurple)
+                ) {
+                    Text("Lưu địa chỉ", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditAddressDialog = false }) {
+                    Text("Hủy", color = InkMuted)
+                }
+            }
+        )
+    }
+
+    if (showVoucherDialog) {
+        AlertDialog(
+            onDismissRequest = { showVoucherDialog = false },
+            containerColor = SurfaceWhite,
+            title = { Text("Chọn mã giảm giá", fontWeight = FontWeight.SemiBold, fontSize = 17.sp) },
+            text = {
+                if (vouchers.isEmpty()) {
+                    Text("Hiện chưa có mã giảm giá khả dụng.", color = InkMuted, fontSize = 14.sp)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        vouchers.forEach { voucher ->
+                            val eligible = subtotal >= voucher.minOrderValue
+                            val selected = selectedVoucher?.code == voucher.code
+                            Surface(
+                                shape = RoundedCornerShape(AppRadius.Control),
+                                color = if (selected) BrandPurpleLight else SurfaceWhite,
+                                border = BorderStroke(1.dp, if (selected) BrandPurple else HairlineBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = eligible) {
+                                        selectedVoucher = if (selected) null else voucher
+                                        showVoucherDialog = false
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${voucher.code} · ${voucher.title}",
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp,
+                                            color = if (eligible) InkPrimary else InkMuted
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = voucher.description ?: "",
+                                            fontSize = 12.sp,
+                                            color = if (eligible) InkSecondary else Color.LightGray
+                                        )
+                                    }
+                                    RadioButton(
+                                        selected = selected,
+                                        onClick = if (eligible) {
+                                            {
+                                                selectedVoucher = if (selected) null else voucher
+                                                showVoucherDialog = false
+                                            }
+                                        } else null,
+                                        colors = RadioButtonDefaults.colors(selectedColor = BrandPurple)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    selectedVoucher = null
+                    showVoucherDialog = false
+                }) {
+                    Text("Bỏ chọn", color = InkMuted)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SummaryRow(label: String, value: String, valueColor: Color = InkPrimary) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, fontSize = 14.sp, color = InkSecondary)
+        Text(value, fontSize = 14.sp, color = valueColor, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -380,22 +575,22 @@ fun PaymentOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(AppRadius.Control))
             .clickable { onClick() }
-            .padding(12.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(
             selected = isSelected,
             onClick = onClick,
-            colors = RadioButtonDefaults.colors(selectedColor = PurpleMain)
+            colors = RadioButtonDefaults.colors(selectedColor = BrandPurple)
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = title,
-            fontSize = 15.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-            color = if (isSelected) PurpleMain else Color.Black
+            fontSize = 14.sp,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (isSelected) BrandPurple else InkPrimary
         )
     }
 }

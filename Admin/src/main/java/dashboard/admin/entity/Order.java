@@ -39,6 +39,9 @@ public class Order {
 
     private String paymentMethod;
 
+    @Column(name = "payment_status")
+    private String paymentStatus = "UNPAID";
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

@@ -7,6 +7,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.dto.response.ProductResponse
 import com.example.data.remote.RetrofitClient
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class HomeViewModel(
@@ -18,41 +20,92 @@ class HomeViewModel(
     private val _productsList = mutableStateOf<List<ProductResponse>>(emptyList())
     val productsList: State<List<ProductResponse>> = _productsList
 
+    private val _flashSaleList = mutableStateOf<List<ProductResponse>>(emptyList())
+    val flashSaleList: State<List<ProductResponse>> = _flashSaleList
+
     private val _isLoading = mutableStateOf(false)
     val isLoading: State<Boolean> = _isLoading
 
     private val _errorMessage = mutableStateOf<String?>(null)
     val errorMessage: State<String?> = _errorMessage
 
+    private val _selectedSort = mutableStateOf("popular")
+    val selectedSort: State<String> = _selectedSort
+
+    private val _discountedOnly = mutableStateOf(false)
+    val discountedOnly: State<Boolean> = _discountedOnly
+
+    private var currentCategoryId: Long = 0L
+    private var currentKeyword: String = ""
     private var loaded = false
+    private var fetchJob: Job? = null
+    private var searchDebounceJob: Job? = null
 
     fun fetchProductsIfNeeded() {
         if (loaded) return
         loaded = true
-        fetchProducts(categoryId = 0L) // Mặc định ban đầu load tất cả (0L)
+        fetchProducts(categoryId = 0L)
+        fetchFlashSale()
     }
 
-    // =========================================================================
-    // 🟢 ĐÃ CẬP NHẬT: Thêm tham số categoryId để truyền bộ lọc lên Spring Boot API
-    // =========================================================================
-    fun fetchProducts(categoryId: Long = 0L) {
-        if (_isLoading.value) return
+    fun refreshAll() {
+        fetchProducts(categoryId = currentCategoryId, keyword = currentKeyword, sort = _selectedSort.value)
+        fetchFlashSale()
+    }
 
+    fun fetchFlashSale() {
         viewModelScope.launch {
+            try {
+                val response = apiService.getProducts(
+                    page = 0,
+                    size = 12,
+                    discountedOnly = true,
+                    sort = "discount"
+                )
+                if (response.isSuccessful && response.body()?.success == true) {
+                    _flashSaleList.value = response.body()?.data?.content ?: emptyList()
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun selectSort(sort: String) {
+        if (_selectedSort.value == sort) return
+        _selectedSort.value = sort
+        fetchProducts(categoryId = currentCategoryId, keyword = currentKeyword, sort = sort)
+    }
+
+    fun toggleDiscountedOnly(onlyDiscounted: Boolean) {
+        _discountedOnly.value = onlyDiscounted
+        fetchProducts(categoryId = currentCategoryId, keyword = currentKeyword, sort = _selectedSort.value)
+    }
+
+    fun fetchProducts(
+        categoryId: Long = currentCategoryId,
+        keyword: String = currentKeyword,
+        sort: String = _selectedSort.value
+    ) {
+        currentCategoryId = categoryId
+        currentKeyword = keyword
+        fetchJob?.cancel()
+        fetchJob = viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
 
             try {
-                val response = if (categoryId == 0L) {
-                    apiService.getProducts() // API lấy toàn bộ sản phẩm mặc định của bạn
-                } else {
-                    apiService.getProductsByCategoryId(categoryId)
-                }
+                val response = apiService.getProducts(
+                    page = 0,
+                    size = 60,
+                    categoryId = if (categoryId > 0L) categoryId else null,
+                    keyword = keyword.trim().ifBlank { null },
+                    discountedOnly = _discountedOnly.value,
+                    sort = sort
+                )
 
                 if (response.isSuccessful && response.body() != null) {
                     val apiResponse = response.body()!!
-
-                    if (apiResponse.success == true) {
+                    if (apiResponse.success) {
                         _productsList.value = apiResponse.data?.content ?: emptyList()
                     } else {
                         _errorMessage.value = apiResponse.message ?: "Không thể tải danh sách sản phẩm"
@@ -60,56 +113,22 @@ class HomeViewModel(
                 } else {
                     _errorMessage.value = "Không thể kết nối đến máy chủ hệ thống"
                 }
-
             } catch (e: Exception) {
-                e.printStackTrace()
-                _errorMessage.value = e.localizedMessage ?: "Lỗi kết nối mạng cục bộ"
+                if (e !is kotlinx.coroutines.CancellationException) {
+                    _errorMessage.value = e.localizedMessage ?: "Lỗi kết nối mạng cục bộ"
+                }
             } finally {
                 _isLoading.value = false
             }
         }
     }
 
-    // =========================================================================
-    // 🟢 THÊM MỚI HOÀN CHỈNH: Hàm gọi API tìm kiếm sản phẩm phân trang theo từ khóa
-    // =========================================================================
     fun searchProducts(keyword: String) {
-        if (keyword.isBlank()) {
-            // Nếu ô tìm kiếm trống, tự động tải lại toàn bộ sản phẩm mặc định (Tất cả - 0L)
-            fetchProducts(0L)
-            return
-        }
-
-        viewModelScope.launch {
-            _isLoading.value = true
-            _errorMessage.value = null
-
-            try {
-                // Gọi API searchProducts từ apiService đã fix đồng bộ Response ở bước trước
-                val response = apiService.searchProducts(keyword = keyword, page = 0, size = 20)
-
-                if (response.isSuccessful && response.body() != null) {
-                    val apiResponse = response.body()!!
-
-                    if (apiResponse.success == true) {
-                        // Đổ danh sách mảng nội dung (.content) tìm được vào lưới sản phẩm hiển thị
-                        _productsList.value = apiResponse.data?.content ?: emptyList()
-                    } else {
-                        _productsList.value = emptyList()
-                        _errorMessage.value = apiResponse.message ?: "Không tìm thấy sản phẩm phù hợp"
-                    }
-                } else {
-                    _productsList.value = emptyList()
-                    _errorMessage.value = "Không thể kết nối kết quả tìm kiếm từ máy chủ"
-                }
-
-            } catch (e: Exception) {
-                e.printStackTrace()
-                _productsList.value = emptyList()
-                _errorMessage.value = e.localizedMessage ?: "Lỗi kết nối mạng khi tìm kiếm"
-            } finally {
-                _isLoading.value = false
-            }
+        currentKeyword = keyword
+        searchDebounceJob?.cancel()
+        searchDebounceJob = viewModelScope.launch {
+            delay(300L)
+            fetchProducts(categoryId = currentCategoryId, keyword = keyword, sort = _selectedSort.value)
         }
     }
 }

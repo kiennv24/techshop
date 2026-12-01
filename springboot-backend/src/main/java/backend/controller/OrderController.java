@@ -4,6 +4,7 @@ import backend.dto.request.OrderRequest;
 import backend.dto.response.ApiResponse;
 import backend.dto.response.OrderResponse;
 import backend.services.OrderService;
+import backend.until.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -20,12 +21,15 @@ public class OrderController {
     
     @Autowired
     private OrderService orderService;
+
+    @Autowired
+    private SecurityUtils securityUtils;
     
     @PostMapping("/{userId}/place")
     public ResponseEntity<ApiResponse<OrderResponse>> createOrder(
             @PathVariable Long userId,
             @RequestBody OrderRequest request) {
-        
+        securityUtils.verifyUserAccess(userId);
         OrderResponse order = orderService.createOrder(userId, request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new ApiResponse<>(true, "Đặt hàng thành công!", order));
@@ -41,10 +45,10 @@ public class OrderController {
     public ResponseEntity<ApiResponse<List<OrderResponse>>> getUserOrders(
             @PathVariable Long userId,
             @RequestParam(required = false) String status) {
-        
+        securityUtils.verifyUserAccess(userId);
         List<OrderResponse> orders;
-        if (status != null && !status.trim().isEmpty()) {
-            orders = orderService.getUserOrdersByStatus(userId, status);
+        if (status != null && !status.trim().isEmpty() && !"all".equalsIgnoreCase(status.trim())) {
+            orders = orderService.getUserOrdersByStatus(userId, status.trim());
         } else {
             orders = orderService.getUserOrders(userId);
         }
@@ -57,6 +61,7 @@ public class OrderController {
             @PathVariable Long userId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
+        securityUtils.verifyUserAccess(userId);
         Pageable pageable = PageRequest.of(page, size);
         Page<OrderResponse> orders = orderService.getUserOrdersPaginated(userId, pageable);
         return ResponseEntity.ok(new ApiResponse<>(true, "Orders retrieved successfully", orders));
@@ -68,6 +73,12 @@ public class OrderController {
             @RequestParam String status) {
         orderService.updateOrderStatus(id, status);
         return ResponseEntity.ok(new ApiResponse<>(true, "Order status updated", null));
+    }
+
+    @PutMapping("/{id}/confirm-transfer")
+    public ResponseEntity<ApiResponse<Void>> confirmTransfer(@PathVariable Long id) {
+        orderService.confirmTransferByCustomer(id);
+        return ResponseEntity.ok(new ApiResponse<>(true, "Đã gửi thông báo chuyển khoản, đang chờ cửa hàng xác nhận", null));
     }
     
 }

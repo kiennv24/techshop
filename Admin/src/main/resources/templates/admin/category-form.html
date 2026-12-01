@@ -25,6 +25,11 @@
             <label class="form-label fw-bold">Mô tả chi tiết</label>
             <textarea class="form-control" th:field="*{description}" rows="4" placeholder="Nhập một vài dòng mô tả ngắn về danh mục này..."></textarea>
         </div>
+
+        <div class="mb-3">
+            <label class="form-label fw-bold">Link ảnh đại diện (CDN URL)</label>
+            <input class="form-control" type="url" th:field="*{icon}" placeholder="https://res.cloudinary.com/..." />
+        </div>
         
         <div class="mt-3 d-flex gap-2">
             <button type="submit" class="btn btn-primary px-4">Lưu thông tin</button>

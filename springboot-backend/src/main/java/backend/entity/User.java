@@ -38,6 +38,13 @@ public class User {
 
     private String avatar;
 
+    @Column(name = "is_locked")
+    private Boolean locked = false;
+
+    public boolean isAccountLocked() {
+        return Boolean.TRUE.equals(locked);
+    }
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

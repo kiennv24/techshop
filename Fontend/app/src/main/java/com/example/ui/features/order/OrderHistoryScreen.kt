@@ -1,14 +1,16 @@
 package com.example.ui.features.order
 
 import android.app.Application
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,7 @@ import com.example.data.remote.RetrofitClient
 import com.example.data.repository.OrderRepository
 import com.example.ui.components.LoadingView
 import com.example.ui.theme.*
+import com.example.untils.Formatters
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,106 +40,75 @@ fun OrderHistoryScreen(navController: NavController) {
     val viewModel: OrderViewModel = viewModel(
         factory = remember(application) {
             val apiService = RetrofitClient.getApiService(application)
-            val orderRepository = OrderRepository(apiService)
-            OrderViewModelFactory(application, orderRepository)
+            OrderViewModelFactory(application, OrderRepository(apiService))
         }
     )
     val orderList by viewModel.orderList
     val isLoading by viewModel.isLoading
     val errorMsg by viewModel.errorMsg
 
-    // 🟢 ĐÃ TỐI ƯU: Giải phóng kho lưu trữ đệm cũ trước khi gọi nạp dữ liệu real từ MySQL,
-    // đảm bảo dữ liệu mới nhất luôn được cập nhật mà không bị dính cơ chế chặn đơ nghẽn.
     LaunchedEffect(Unit) {
-        viewModel.resetCheckoutState() // Đảm bảo dọn dẹp các thông báo cũ (nếu có)
-        viewModel.orderList.value = emptyList() // Ép xóa danh sách đệm để load mới hoàn toàn
-        viewModel.fetchOrders(0) // Nạp đơn hàng mặc định lên màn hình
+        viewModel.orderList.value = emptyList()
+        viewModel.fetchOrders(-1)
     }
 
     Scaffold(
-        containerColor = Color.White,
+        containerColor = CanvasBg,
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        "Lịch Sử Đơn Hàng",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
-                        color = Color.Black // Ép cứng màu đen tránh lỗi lóa chữ khi bật Dark Mode hệ thống
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.Black)
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.White)
-            )
+            Column {
+                TopAppBar(
+                    title = { Text("Lịch sử đơn hàng", fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = InkPrimary) },
+                    navigationIcon = {
+                        IconButton(onClick = { navController.popBackStack() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại", tint = InkPrimary)
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = SurfaceWhite)
+                )
+                HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+            }
         }
     ) { paddingValues ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(Color(0xFFF8F9FA)) // Thêm màu nền xám nhạt để các Card trắng nổi bật hơn
+                .background(CanvasBg)
         ) {
             when {
-                isLoading -> {
-                    LoadingView()
-                }
-
+                isLoading -> LoadingView()
                 errorMsg != null -> {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(24.dp)
-                            .fillMaxWidth()
-                    ) {
-                        Text(
-                            text = errorMsg!!,
-                            modifier = Modifier.padding(16.dp).align(Alignment.CenterHorizontally),
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                    Text(
+                        text = errorMsg!!,
+                        color = StatusErrorText,
+                        modifier = Modifier.align(Alignment.Center).padding(24.dp)
+                    )
                 }
-
                 orderList.isEmpty() -> {
                     Column(
                         modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.ShoppingCart,
-                            contentDescription = null,
-                            tint = Color.LightGray,
-                            modifier = Modifier.size(64.dp)
-                        )
+                        Icon(Icons.Outlined.ShoppingBag, contentDescription = null, tint = InkMuted, modifier = Modifier.size(56.dp))
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Bạn chưa có đơn hàng nào!",
-                            color = Color.Gray,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Text("Bạn chưa có đơn hàng nào", color = InkMuted, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     }
                 }
-
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(orderList) { order ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color.White), // Đổi sang nền trắng sạch sẽ
-                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                        items(orderList, key = { it.id }) { order ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { navController.navigate("order_detail/${order.id}") },
+                                shape = RoundedCornerShape(AppRadius.Card),
+                                color = SurfaceWhite,
+                                border = BorderStroke(1.dp, HairlineBorder),
+                                shadowElevation = 0.dp
                             ) {
                                 Column(modifier = Modifier.padding(16.dp)) {
                                     Row(
@@ -145,70 +116,41 @@ fun OrderHistoryScreen(navController: NavController) {
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = "Mã Đơn: #${order.id}",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 16.sp,
-                                            color = Color.Black
-                                        )
-
-                                        val currentStatus = order.status ?: "pending"
-                                        val isDelivered = currentStatus.lowercase() == "delivered"
-                                        val badgeBgColor = if (isDelivered) Color(0xFFE8F5E9) else Color(0xFFFFF3E0)
-                                        val badgeTextColor = if (isDelivered) Color(0xFF2E7D32) else Color(0xFFE65100)
-
+                                        Text("Đơn #${order.id}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = InkPrimary)
+                                        val st = (order.status ?: "pending").lowercase()
+                                        val (label, bg, fg) = when (st) {
+                                            "confirmed" -> Triple("Đã xác nhận", StatusInfoBg, StatusInfoText)
+                                            "shipping" -> Triple("Đang giao", BrandPurpleLight, BrandPurple)
+                                            "delivered" -> Triple("Đã giao", StatusSuccessBg, StatusSuccessText)
+                                            "cancelled" -> Triple("Đã hủy", StatusErrorBg, StatusErrorText)
+                                            else -> Triple("Chờ xác nhận", StatusWarningBg, StatusWarningText)
+                                        }
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(badgeBgColor)
-                                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                                .clip(RoundedCornerShape(AppRadius.Badge))
+                                                .background(bg)
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
                                         ) {
-                                            Text(
-                                                text = currentStatus.uppercase(),
-                                                color = badgeTextColor,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 12.sp
-                                            )
+                                            Text(label, color = fg, fontWeight = FontWeight.Medium, fontSize = 12.sp)
                                         }
                                     }
 
-                                    Spacer(modifier = Modifier.height(10.dp))
-
-                                    // Xử lý chuỗi ISO ngày tháng của Java LocalDateTime gửi sang
-                                    Text(
-                                        text = "Ngày Đặt: ${order.createdAt?.replace("T", " ")?.substringBefore(".") ?: "Chưa rõ"}",
-                                        fontSize = 14.sp,
-                                        color = Color.Gray
-                                    )
-
-                                    Text(
-                                        text = "Địa Chỉ: ${order.shippingAddress ?: "Chưa có"}",
-                                        fontSize = 14.sp,
-                                        color = Color.Black.copy(alpha = 0.8f),
-                                        maxLines = 1
-                                    )
-
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(vertical = 12.dp),
-                                        color = Color.LightGray.copy(alpha = 0.4f)
-                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text("Ngày đặt: ${Formatters.formatDateTime(order.createdAt)}", fontSize = 13.sp, color = InkMuted)
+                                    Text("Địa chỉ: ${order.shippingAddress ?: "Chưa có"}", fontSize = 13.sp, color = InkSecondary, maxLines = 1)
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = HairlineBorder)
 
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        Text("Tổng thanh toán", color = InkSecondary, fontSize = 14.sp)
                                         Text(
-                                            text = "Tổng thanh toán:",
-                                            fontWeight = FontWeight.Medium,
-                                            color = Color.Gray,
-                                            fontSize = 14.sp
-                                        )
-                                        Text(
-                                            text = "${String.format("%,.0f", order.totalPrice)} đ",
-                                            color = PurpleMain,
-                                            fontWeight = FontWeight.Black,
-                                            fontSize = 18.sp
+                                            text = Formatters.formatCurrency(order.totalPrice),
+                                            color = BrandPurple,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 17.sp
                                         )
                                     }
                                 }

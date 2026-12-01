@@ -147,6 +147,7 @@ class ProductViewModel(
                 val response = reviewRepository.addReview(request)
                 if (response.isSuccessful && response.body()?.success == true) {
                     loadReviews(productId)
+                    fetchProductDetail(productId)
                     onComplete(true)
                 } else {
                     onComplete(false)

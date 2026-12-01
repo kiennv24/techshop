@@ -18,7 +18,8 @@
         <table class="table table-hover align-middle">
             <thead class="table-light">
                 <tr>
-                    <th style="width: 80px;">ID</th>
+                    <th style="width: 70px;">ID</th>
+                    <th style="width: 72px;">Ảnh</th>
                     <th>Tên danh mục</th>
                     <th>Mô tả</th>
                     <th class="text-center" style="width: 150px;">Số sản phẩm</th>
@@ -28,7 +29,12 @@
             <tbody>
                 <tr th:each="c : ${categories}">
                     <td><strong th:text="${c.id}"></strong></td>
-                    <td><span th:text="${c.name}"></span></td>
+                    <td>
+                        <img th:src="${c.icon != null and !c.icon.isEmpty()} ? ${c.icon} : '/images/no-image.png'"
+                             style="width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid #e9ecef;"
+                             alt="Icon" onerror="this.src='/images/no-image.png'" />
+                    </td>
+                    <td><strong th:text="${c.name}"></strong></td>
                     <td th:text="${#strings.abbreviate(c.description, 60)}"></td>
                     <td class="text-center">
                         <span class="badge bg-info text-dark fw-bold" th:text="${c.products != null ? c.products.size() : 0}"></span>

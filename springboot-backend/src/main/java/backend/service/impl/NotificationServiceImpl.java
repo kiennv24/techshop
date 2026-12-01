@@ -7,6 +7,7 @@ import backend.exception.ResourceNotFoundException;
 import backend.repository.NotificationRepository;
 import backend.repository.UserRepository;
 import backend.services.NotificationService;
+import backend.until.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,9 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private SecurityUtils securityUtils;
 
     @Override
     public List<NotificationResponse> getUserNotifications(Long userId) {
@@ -40,9 +44,26 @@ public class NotificationServiceImpl implements NotificationService {
     public void markAsRead(Long notificationId) {
         Notification notification = notificationRepository.findById(notificationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Notification not found"));
+        if (notification.getUser() != null) {
+            securityUtils.verifyUserAccess(notification.getUser().getId());
+        }
         notification.setRead(true);
         notification.setUpdatedAt(LocalDateTime.now()); // Cập nhật thời gian khi người dùng nhấn xem
         notificationRepository.save(notification);
+    }
+
+    @Override
+    @Transactional
+    public void markAllAsRead(Long userId) {
+        List<Notification> notifications = notificationRepository.findByUser_IdOrderByCreatedAtDesc(userId);
+        LocalDateTime now = LocalDateTime.now();
+        for (Notification notification : notifications) {
+            if (!notification.isRead()) {
+                notification.setRead(true);
+                notification.setUpdatedAt(now);
+            }
+        }
+        notificationRepository.saveAll(notifications);
     }
 
     @Override

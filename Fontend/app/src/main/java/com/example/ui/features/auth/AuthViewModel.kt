@@ -10,10 +10,6 @@ import com.example.data.repository.AuthRepository
 import com.example.untils.TokenManager
 import kotlinx.coroutines.launch
 
-// ✅ HAI DÒNG IMPORT NÀY LÀ BẮT BUỘC ĐỂ DIỆT LỖI ĐỎ .onSuccess VÀ .onFailure
-import kotlin.Result
-import kotlin.runCatching
-
 class AuthViewModel(
     application: Application,
     private val authRepository: AuthRepository
@@ -26,16 +22,16 @@ class AuthViewModel(
     var errorMessage = mutableStateOf<String?>(null)
     var loginSuccess = mutableStateOf(false)
     var registerSuccess = mutableStateOf(false)
+    var registerSuccessMessage = mutableStateOf<String?>(null)
 
-    fun login(email: String, javaPasswordTxt: String) {
-        val loginRequest = LoginRequest(email = email, password = javaPasswordTxt)
+    fun login(email: String, password: String) {
+        val loginRequest = LoginRequest(email = email, password = password)
 
         viewModelScope.launch {
             isLoading.value = true
             errorMessage.value = null
 
             val result = authRepository.login(loginRequest)
-
             result.onSuccess { apiResponse ->
                 if (apiResponse.success && apiResponse.data != null) {
                     val authData = apiResponse.data
@@ -64,11 +60,13 @@ class AuthViewModel(
         viewModelScope.launch {
             isLoading.value = true
             errorMessage.value = null
+            registerSuccessMessage.value = null
+
             authRepository.register(registerRequest)
                 .onSuccess { apiResponse ->
-                    if (apiResponse.success == true) {
+                    if (apiResponse.success) {
                         registerSuccess.value = true
-                        errorMessage.value = apiResponse.message ?: "Đăng ký thành công! Vui lòng đăng nhập."
+                        registerSuccessMessage.value = apiResponse.message ?: "Đăng ký thành công! Vui lòng đăng nhập."
                     } else {
                         errorMessage.value = apiResponse.message ?: "Đăng ký thất bại"
                     }
@@ -91,5 +89,6 @@ class AuthViewModel(
 
     fun resetRegisterState() {
         registerSuccess.value = false
+        registerSuccessMessage.value = null
     }
 }

@@ -2,19 +2,27 @@ package com.example.ui.features.userprofile
 
 import android.app.Application
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -25,202 +33,256 @@ import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import com.example.data.remote.RetrofitClient
 import com.example.data.repository.ProfileRepository
-import com.example.ui.theme.BgGrayLight
-import com.example.ui.theme.PurpleLightBg
-import com.example.ui.theme.PurpleMain
+import com.example.ui.components.TechShopBottomBar
+import com.example.ui.features.cart.CartViewModel
+import com.example.ui.theme.*
 import com.example.untils.TokenManager
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileUserScreen(
-    navController: NavController
+    navController: NavController,
+    cartViewModel: CartViewModel
 ) {
     val context = LocalContext.current
     val application = context.applicationContext as Application
     val tokenManager = remember { TokenManager(context) }
 
-    // 1. Khởi tạo UserViewModel thông qua Factory sạch sẽ
     val userViewModel: UserViewModel = viewModel(
         factory = remember(application) {
             val apiService = RetrofitClient.getApiService(application)
-            val profileRepository = ProfileRepository(apiService)
-            UserViewModelFactory(application, profileRepository)
+            UserViewModelFactory(application, ProfileRepository(apiService))
         }
     )
 
-    // 2. Lấy dữ liệu Realtime từ ViewModel
     val currentUserName by userViewModel.currentUserName
     val currentUserProfile by userViewModel.userProfile
+    val cartItems by cartViewModel.cartItems
+    val totalCartCount = remember(cartItems) { cartItems.sumOf { it.quantity } }
 
-    // Tự động bảo ViewModel nạp dữ liệu Profile mới nhất khi mở màn hình Cá Nhân lên
     LaunchedEffect(Unit) {
         userViewModel.loadUserProfile()
     }
 
     Scaffold(
-        containerColor = Color.White,
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text("Cá Nhân", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
-                navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.Black)
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.White)
+        containerColor = CanvasBg,
+        bottomBar = {
+            TechShopBottomBar(
+                navController = navController,
+                currentRoute = "profileuser",
+                cartCount = totalCartCount
             )
         }
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(bottom = paddingValues.calculateBottomPadding())
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // 👤 3. HIỂN THỊ ẢNH ĐẠI DIỆN REALTIME
-            val avatarUrl = currentUserProfile?.avatar
-            if (avatarUrl != null && avatarUrl.isNotBlank()) {
-                AsyncImage(
-                    model = avatarUrl,
-                    contentDescription = "Avatar",
-                    modifier = Modifier // ✅ ĐÃ SỬA: Chuỗi liên kết hàm viết liền dòng chuẩn cú pháp Jetpack Compose
-                        .size(100.dp)
-                        .clip(CircleShape)
-                        .background(PurpleLightBg),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(100.dp)
-                        .clip(CircleShape)
-                        .background(PurpleLightBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = "Default Avatar",
-                        tint = PurpleMain,
-                        modifier = Modifier.size(50.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // ✍️ 4. HIỂN THỊ TÊN NGƯỜI DÙNG REALTIME
-            Text(
-                text = if (currentUserName.isNotEmpty()) currentUserName else "Đang tải...",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.Black
-            )
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // ==================== KHỐI 1: QUẢN LÝ TÀI KHOẢN ====================
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text("Quản lí tài khoản", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            ProfileMenuRow(
-                icon = Icons.Default.AccountCircle,
-                title = "Thông tin cá nhân",
-                onClick = { navController.navigate("personalinfo") }
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // ==================== KHỐI 2: QUẢN LÝ ĐƠN HÀNG ====================
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text("Quản lí đơn hàng", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.Black)
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Card(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = BgGrayLight)
+                color = SurfaceWhite,
+                shadowElevation = 0.dp
             ) {
                 Column {
-                    ProfileMenuInsideCard(icon = Icons.Default.ShoppingCart, title = "Đơn Hàng", onClick = { navController.navigate("ordermanagement") })
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = Color.LightGray.copy(alpha = 0.5f))
-                    ProfileMenuInsideCard(icon = Icons.Default.List, title = "Lịch sử mua hàng", onClick = { navController.navigate("order_history") })
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val avatarUrl = currentUserProfile?.avatar
+                        if (!avatarUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = avatarUrl,
+                                contentDescription = "Ảnh đại diện",
+                                modifier = Modifier
+                                    .size(62.dp)
+                                    .clip(CircleShape)
+                                    .background(BrandPurpleLight)
+                                    .clickable { navController.navigate("personalinfo") },
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(62.dp)
+                                    .clip(CircleShape)
+                                    .background(BrandPurpleLight)
+                                    .clickable { navController.navigate("personalinfo") },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Person, contentDescription = null, tint = BrandPurple, modifier = Modifier.size(32.dp))
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (currentUserName.isNotBlank()) currentUserName else "Tài khoản",
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InkPrimary
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = currentUserProfile?.email ?: "",
+                                fontSize = 13.sp,
+                                color = InkMuted
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = { navController.navigate("personalinfo") },
+                            modifier = Modifier.height(38.dp),
+                            shape = RoundedCornerShape(AppRadius.Control),
+                            border = BorderStroke(1.dp, HairlineStrong),
+                            contentPadding = PaddingValues(horizontal = 12.dp)
+                        ) {
+                            Text("Sửa hồ sơ", fontSize = 12.sp, color = BrandPurple, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
                 }
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            // Đơn hàng của tôi
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(AppRadius.Card),
+                color = SurfaceWhite,
+                border = BorderStroke(1.dp, HairlineBorder),
+                shadowElevation = 0.dp
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { navController.navigate("ordermanagement?tab=0") },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.AutoMirrored.Outlined.ReceiptLong, contentDescription = null, tint = BrandPurple, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Đơn hàng của tôi", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = InkPrimary)
+                        }
+                        Text("Xem tất cả ›", fontSize = 13.sp, color = BrandPurple, fontWeight = FontWeight.Medium)
+                    }
 
-            // ==================== KHỐI 3: ĐĂNG XUẤT TÀI KHOẢN ====================
-            Card(
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = HairlineBorder)
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceAround
+                    ) {
+                        OrderShortcutItem(Icons.Outlined.AccountBalanceWallet, "Chờ xác nhận") {
+                            navController.navigate("ordermanagement?tab=0")
+                        }
+                        OrderShortcutItem(Icons.Outlined.LocalShipping, "Đang giao") {
+                            navController.navigate("ordermanagement?tab=1")
+                        }
+                        OrderShortcutItem(Icons.Outlined.StarOutline, "Đã giao") {
+                            navController.navigate("ordermanagement?tab=2")
+                        }
+                        OrderShortcutItem(Icons.Outlined.Cancel, "Đã hủy") {
+                            navController.navigate("ordermanagement?tab=3")
+                        }
+                    }
+                }
+            }
+
+            // Tiện ích tài khoản
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(AppRadius.Card),
+                color = SurfaceWhite,
+                border = BorderStroke(1.dp, HairlineBorder),
+                shadowElevation = 0.dp
+            ) {
+                Column {
+                    ProfileMenuInsideCard(Icons.Outlined.FavoriteBorder, "Sản phẩm đã thích", BrandPurple) {
+                        navController.navigate("favorites")
+                    }
+                    HorizontalDivider(color = HairlineBorder, modifier = Modifier.padding(horizontal = 16.dp))
+                    ProfileMenuInsideCard(Icons.Outlined.ConfirmationNumber, "Kho mã giảm giá", BrandBlue) {
+                        navController.navigate("vouchers")
+                    }
+                    HorizontalDivider(color = HairlineBorder, modifier = Modifier.padding(horizontal = 16.dp))
+                    ProfileMenuInsideCard(Icons.Outlined.Person, "Thông tin cá nhân & địa chỉ", BrandPurple) {
+                        navController.navigate("personalinfo")
+                    }
+                    HorizontalDivider(color = HairlineBorder, modifier = Modifier.padding(horizontal = 16.dp))
+                    ProfileMenuInsideCard(Icons.Outlined.History, "Lịch sử đơn hàng", BrandBlue) {
+                        navController.navigate("order_history")
+                    }
+                }
+            }
+
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
                     .clickable {
-                        // Xóa sạch Token và UserId để bảo mật dữ liệu đăng nhập cũ
                         tokenManager.clearSession()
-                        Toast.makeText(context, "Đã đăng xuất thành công!", Toast.LENGTH_SHORT).show()
-
-                        // Xóa sạch toàn bộ lịch sử stack điều hướng chuẩn Jetpack Compose
+                        cartViewModel.resetSessionState()
+                        Toast.makeText(context, "Đã đăng xuất", Toast.LENGTH_SHORT).show()
                         navController.navigate("login") {
-                            popUpTo(navController.graph.startDestinationId) {
-                                inclusive = true
-                            }
+                            popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                            launchSingleTop = true
                         }
                     },
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = BgGrayLight)
+                shape = RoundedCornerShape(AppRadius.Card),
+                color = SurfaceWhite,
+                border = BorderStroke(1.dp, HairlineBorder),
+                shadowElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.Center
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.ExitToApp, contentDescription = null, tint = Color(0xFFC62828))
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text("Đăng xuất tài khoản", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC62828))
-                    }
-                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = Color.Gray)
+                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = StatusErrorText, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Đăng xuất", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = StatusErrorText)
                 }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
 
 @Composable
-fun ProfileMenuRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = BgGrayLight)
+private fun OrderShortcutItem(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clickable { onClick() }.padding(horizontal = 4.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(BrandPurpleLight),
+            contentAlignment = Alignment.Center
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = null, tint = PurpleMain)
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.Black)
-            }
-            Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = Color.Gray)
+            Icon(icon, contentDescription = label, tint = BrandPurple, modifier = Modifier.size(20.dp))
         }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(label, fontSize = 12.sp, color = InkSecondary)
     }
 }
 
 @Composable
 fun ProfileMenuInsideCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     title: String,
+    iconTint: Color = BrandPurple,
     onClick: () -> Unit
 ) {
     Row(
@@ -232,10 +294,10 @@ fun ProfileMenuInsideCard(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = PurpleMain)
+            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(21.dp))
             Spacer(modifier = Modifier.width(12.dp))
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.Black)
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = InkPrimary)
         }
-        Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = Color.Gray)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = InkMuted)
     }
 }

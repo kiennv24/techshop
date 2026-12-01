@@ -24,7 +24,8 @@
                     <th>Email</th>
                     <th>Điện thoại</th>
                     <th>Vai trò</th>
-                    <th style="width: 120px;">Thao tác</th>
+                    <th>Trạng thái</th>
+                    <th style="width: 160px;">Thao tác</th>
                 </tr>
             </thead>
             <tbody>
@@ -41,8 +42,16 @@
                         <span class="badge" th:classappend="${u.role == 'admin' ? 'bg-danger' : 'bg-primary'}" th:text="${u.role}"></span>
                     </td>
                     <td>
-                        <form th:action="@{'/admin/users/' + ${u.id} + '/delete'}" method="post" style="display:inline" onsubmit="return confirm('Xóa người dùng?');">
-                            <button class="btn btn-sm btn-danger">Xóa</button>
+                        <span class="badge"
+                              th:classappend="${u.accountLocked ? 'bg-secondary' : 'bg-success'}"
+                              th:text="${u.accountLocked ? 'Đã khóa' : 'Hoạt động'}"></span>
+                    </td>
+                    <td>
+                        <form th:action="@{'/admin/users/' + ${u.id} + '/toggle-lock'}" method="post" style="display:inline"
+                              th:onsubmit="${u.accountLocked ? 'return confirm(''Mở khóa tài khoản này?'');' : 'return confirm(''Khóa tài khoản này?'');'}">
+                            <button class="btn btn-sm"
+                                    th:classappend="${u.accountLocked ? 'btn-success' : 'btn-warning text-dark'}"
+                                    th:text="${u.accountLocked ? 'Mở khóa' : 'Khóa tài khoản'}"></button>
                         </form>
                     </td>
                 </tr>
