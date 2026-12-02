@@ -48,7 +48,8 @@
                     </td>
                     <td>
                         <form th:action="@{'/admin/users/' + ${u.id} + '/toggle-lock'}" method="post" style="display:inline"
-                              th:onsubmit="${u.accountLocked ? 'return confirm(''Mở khóa tài khoản này?'');' : 'return confirm(''Khóa tài khoản này?'');'}">
+                              th:data-confirm="${u.accountLocked ? 'Mở khóa tài khoản này?' : 'Khóa tài khoản này?'}"
+                              onsubmit="return confirm(this.getAttribute('data-confirm'));">
                             <button class="btn btn-sm"
                                     th:classappend="${u.accountLocked ? 'btn-success' : 'btn-warning text-dark'}"
                                     th:text="${u.accountLocked ? 'Mở khóa' : 'Khóa tài khoản'}"></button>

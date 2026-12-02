@@ -1,4 +1,5 @@
 package dashboard.admin.controller;
+
 import dashboard.admin.entity.Product;
 import dashboard.admin.repository.ProductRepository;
 import dashboard.admin.repository.CategoryRepository;
@@ -35,10 +36,10 @@ public class AdminProductController {
     }
 
     @PostMapping("/save")
-    public String save(@ModelAttribute Product product, @RequestParam(value = "imageFile", required = false) MultipartFile imageFile) {
+    public String save(@ModelAttribute Product product,
+            @RequestParam(value = "imageFile", required = false) MultipartFile imageFile) {
         try {
             String savedImagePath = null;
-
             if (imageFile != null && !imageFile.isEmpty()) {
                 // Nhận về URL tuyệt đối có tiền tố https://res.cloudinary.com/...
                 savedImagePath = cloudinaryService.uploadImage(imageFile);
@@ -67,12 +68,13 @@ public class AdminProductController {
                     existing.setShopName(safeShopName);
                     existing.setEta(safeEta);
                     existing.setCategory(product.getCategory());
-                    
-                    // Nếu người dùng tải ảnh mới lên thì ghi đè URL mới, ngược lại giữ nguyên URL cũ
+
+                    // Nếu người dùng tải ảnh mới lên thì ghi đè URL mới, ngược lại giữ nguyên URL
+                    // cũ
                     if (savedImagePath != null) {
                         existing.setImage(savedImagePath);
                     }
-                    
+
                     productRepository.save(existing);
                     System.out.println("Cập nhật thành công sản phẩm ID: " + product.getId());
                     return "redirect:/admin/products";
@@ -89,7 +91,7 @@ public class AdminProductController {
                 // Đặt ảnh mặc định nếu người dùng không chọn ảnh khi thêm mới
                 product.setImage("/images/no-image.png");
             }
-            
+
             productRepository.save(product);
             System.out.println("Thêm mới sản phẩm thành công!");
             return "redirect:/admin/products";
